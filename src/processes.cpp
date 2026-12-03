@@ -31,7 +31,7 @@ void forEachCommandLine(Visit visit) {
 }
 
 bool commandLineContains(const QString &text) {
-    Log::Timer timer("look for " + text + " in /proc", 20);
+    Log::Timer timer("look for " + text + " in /proc", 20, Log::Timer::OnlySlow);
     const QByteArray needle = text.toUtf8();
     bool found = false;
     forEachCommandLine([&](QByteArray command) {

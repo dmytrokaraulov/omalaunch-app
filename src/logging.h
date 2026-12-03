@@ -38,16 +38,20 @@ QString path();
 void logStartup();
 
 // Logs how long a scope took, as a warning when it passed warnAfterMs.
-// It is how the app finds out which work blocks the window.
+// It is how the app finds out which work blocks the window. Work that repeats
+// every second asks for OnlySlow, so that it does not fill the log.
 class Timer {
 public:
-    Timer(const QString &what, int warnAfterMs = 100) : m_what(what), m_warn(warnAfterMs) { m_time.start(); }
+    enum Report { Always, OnlySlow };
+    Timer(const QString &what, int warnAfterMs = 100, Report report = Always)
+        : m_what(what), m_warn(warnAfterMs), m_report(report) { m_time.start(); }
     ~Timer();
     qint64 elapsed() const { return m_time.elapsed(); }
 
 private:
     QString m_what;
     int m_warn;
+    Report m_report;
     QElapsedTimer m_time;
 };
 

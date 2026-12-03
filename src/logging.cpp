@@ -135,7 +135,7 @@ Timer::~Timer() {
     const qint64 ms = m_time.elapsed();
     if (ms >= m_warn)
         qCWarning(lcPerf).noquote() << "slow:" << m_what << ms << "ms";
-    else
+    else if (m_report == Always)
         qCDebug(lcPerf).noquote() << m_what << ms << "ms";
 }
 

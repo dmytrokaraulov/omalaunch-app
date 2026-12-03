@@ -228,6 +228,7 @@ ApplicationWindow {
                     // A TextInput, not a Text, so input methods (fcitx5) can compose into it.
                     TextInput {
                         id: search
+                        objectName: "search"
                         anchors {
                             left: parent.left; right: parent.right
                             verticalCenter: parent.verticalCenter
@@ -279,6 +280,7 @@ ApplicationWindow {
 
             GridView {
                 id: grid
+                objectName: "games"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -306,6 +308,7 @@ ApplicationWindow {
 
                 delegate: Item {
                     id: cell
+                    objectName: "card" + index
                     required property int index
                     required property string name
                     required property string store
@@ -384,6 +387,7 @@ ApplicationWindow {
             // Down on to the search line.
             FocusScope {
                 id: bar
+                objectName: "bar" + current
                 Layout.fillWidth: true
                 Layout.leftMargin: 8
                 Layout.rightMargin: 8

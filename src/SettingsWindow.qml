@@ -64,6 +64,7 @@ ApplicationWindow {
         Label { text: qsTr("Client"); color: theme.subtle }
         TextField {
             id: exeField
+            objectName: "exeField"
             Layout.fillWidth: true
             KeyNavigation.tab: prefixField
             KeyNavigation.down: prefixField
@@ -85,6 +86,7 @@ ApplicationWindow {
         Label { text: qsTr("Wine prefix"); color: theme.subtle; Layout.topMargin: 4 }
         TextField {
             id: prefixField
+            objectName: "prefixField"
             Layout.fillWidth: true
             KeyNavigation.tab: keepRow
             KeyNavigation.down: keepRow
@@ -108,6 +110,7 @@ ApplicationWindow {
         // and the choice is saved at once. It is one stop for Tab.
         FocusScope {
             id: keepRow
+            objectName: "keepRow"
             Layout.fillWidth: true
             implicitHeight: 40
             activeFocusOnTab: true
@@ -173,6 +176,7 @@ ApplicationWindow {
         // change it; it looks focused the way the other controls do.
         FocusScope {
             id: coversRow
+            objectName: "coversRow"
             Layout.fillWidth: true
             implicitHeight: 40
             activeFocusOnTab: true
@@ -236,6 +240,7 @@ ApplicationWindow {
             }
             FocusScope {
                 id: closeButton
+                objectName: "closeButton"
                 implicitWidth: 96
                 implicitHeight: 36
                 activeFocusOnTab: true

@@ -123,7 +123,8 @@ bool BattleNetSession::startClient(const QStringList &arguments) {
     process.setStandardOutputFile(QProcess::nullDevice());
     process.setStandardErrorFile(QProcess::nullDevice());
     const bool started = process.startDetached();
-    qCInfo(lcBattleNet) << "start client" << arguments << (started ? "ok" : "FAILED") << "| prefix" << m_settings.prefix;
+    qCInfo(lcBattleNet).noquote() << "start client" << (arguments.isEmpty() ? "(no arguments)" : arguments.join(' '))
+                                  << (started ? "ok" : "FAILED") << "| prefix" << m_settings.prefix;
     return started;
 }
 
