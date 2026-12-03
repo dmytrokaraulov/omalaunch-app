@@ -1,25 +1,31 @@
 pkgname=omalaunch
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc='One grid for the games installed from Steam and Battle.net, launched with Proton'
 arch=('x86_64' 'aarch64')
 license=('MIT')
-depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-imageformats' 'steam' 'procps-ng')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-imageformats' 'steam')
 optdepends=('hyprland: floats the window and hides the Battle.net window')
 makedepends=('gcc' 'make')
 options=('!debug')
 source=()
 sha256sums=()
 
+# Both start from an empty folder, so no old object file reaches the package.
 build() {
-  cd "$startdir/.."
-  ./bin/build
+  rm -rf "$srcdir/build"
+  BUILD_DIR="$srcdir/build" "$startdir/../bin/build"
+}
+
+check() {
+  rm -rf "$srcdir/tests"
+  BUILD_DIR="$srcdir/tests" "$startdir/../bin/test"
 }
 
 package() {
   cd "$startdir/.."
-  install -Dm755 build/omalaunch "$pkgdir/usr/bin/omalaunch"
+  install -Dm755 "$srcdir/build/omalaunch" "$pkgdir/usr/bin/omalaunch"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 build/omalaunch.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/omalaunch.svg"
+  install -Dm644 "$srcdir/build/omalaunch.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/omalaunch.svg"
   install -Dm644 "$startdir/omalaunch.desktop" "$pkgdir/usr/share/applications/omalaunch.desktop"
 }

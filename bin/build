@@ -2,12 +2,17 @@
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-mkdir -p "$ROOT/build"
-cd "$ROOT/build"
+# BUILD_DIR and the usual compiler variables are honored, as makepkg sets them.
+OUT="${BUILD_DIR:-$ROOT/build}"
+mkdir -p "$OUT"
+cd "$OUT"
 
-qmake6 "$ROOT/omalaunch.pro"
+qmake6 "$ROOT/omalaunch.pro" \
+    ${CFLAGS:+"QMAKE_CFLAGS=$CFLAGS"} \
+    ${CXXFLAGS:+"QMAKE_CXXFLAGS=$CXXFLAGS"} \
+    ${LDFLAGS:+"QMAKE_LFLAGS=$LDFLAGS"}
 make -j"$(nproc)"
 
-"$ROOT/bin/icon" > "$ROOT/build/omalaunch.svg"
+"$ROOT/bin/icon" > "$OUT/omalaunch.svg"
 
-echo "Built $ROOT/build/omalaunch"
+echo "Built $OUT/omalaunch"

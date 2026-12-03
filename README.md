@@ -69,10 +69,10 @@ just brings the running window back.
 ## Install
 
 ```sh
-bin/install     # builds, makes the package with makepkg, installs it (asks for sudo)
+bin/install     # builds, tests and packages with makepkg, then installs (asks for sudo)
 ```
 
-Needs `qt6-base qt6-declarative qt6-wayland steam procps-ng` (the package pulls
+Needs `qt6-base qt6-declarative qt6-wayland qt6-imageformats steam` (the package pulls
 them in). `hyprland` is optional: it hides Battle.net while a game runs.
 
 
