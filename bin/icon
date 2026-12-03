@@ -1,0 +1,17 @@
+#!/bin/sh
+# Prints the app icon in the color the Omarchy menu draws its own icons in: the
+# theme's foreground, which is the menu's text color. Without an Omarchy theme
+# it falls back to a light gray. The launcher shows an icon file as it is, so
+# the color is chosen when the package is built; the app then keeps it in step
+# with the theme (see src/themedicon.h).
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+COLORS="${1:-$HOME/.local/state/omarchy/current/theme/colors.toml}"
+
+COLOR=""
+if [ -r "$COLORS" ]; then
+    COLOR="$(sed -n "s/^[[:space:]]*foreground[[:space:]]*=[[:space:]]*[\"']\(#[0-9a-fA-F]\{6\}\)[\"'].*/\1/p" "$COLORS" | head -n 1)"
+fi
+
+sed -e "s/@COLOR@/${COLOR:-#d4d4d8}/g" "$ROOT/pkgbuild/omalaunch.svg.in"

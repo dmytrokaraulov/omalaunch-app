@@ -1,0 +1,121 @@
+#pragma once
+
+#include <QAbstractItemModel>
+#include <QObject>
+#include <QVariantList>
+#include <QVariantMap>
+
+#include "battlenet.h"
+#include "coverfetcher.h"
+#include "gamemodel.h"
+#include "notifier.h"
+#include "gamesconfig.h"
+#include "playhistory.h"
+
+// What the window shows and does: the list of installed games, the search
+// text, a status line, and launching a game.
+class Backend : public QObject {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.omalaunch.Games")
+    Q_PROPERTY(QAbstractItemModel *games READ games CONSTANT)
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
+    // The shops installed on this machine, for the icons at the bottom: a list of
+    // {id, name, glyph, icon}: a Nerd Font glyph when this machine has one, else a
+    // theme icon name, else both are empty and the first letter is drawn.
+    Q_PROPERTY(QVariantList stores READ stores NOTIFY storesChanged)
+    // The Nerd Font the button glyphs are drawn with, or empty when this machine
+    // has none with all of them (the buttons then use theme icons and letters).
+    Q_PROPERTY(QString glyphFont READ glyphFont CONSTANT)
+
+public:
+    // home is only different in tests.
+    explicit Backend(const QString &home = {}, QObject *parent = nullptr);
+    // A launch pill that is still up when the app exits would stay forever.
+    ~Backend() override;
+
+    QAbstractItemModel *games() { return &m_model; }
+    QString status() const { return m_status; }
+    QString filter() const { return m_filter; }
+    void setFilter(const QString &text);
+    int count() const { return m_model.rowCount(); }
+    QVariantList stores() const { return m_stores; }
+    QString glyphFont() const { return m_glyphFont; }
+
+    Q_INVOKABLE void reload();
+    Q_INVOKABLE void launch(int row);
+    // Opens a shop's own app, such as Steam, without a game. The app has
+    // nothing more to do after that, so it quits like it does for a game.
+    Q_INVOKABLE void openStore(const QString &id);
+    // What the settings window shows: exe, prefix, keepMinutes, onlineCovers,
+    // exeFound, prefixFound, configPath.
+    Q_INVOKABLE QVariantMap settings() const;
+    // Writes one setting into games.toml, changing only that line (the file is
+    // copied to games.toml.bak first, once), and rescans. Keys: battlenet.exe,
+    // battlenet.prefix, battlenet.keep_running, covers.online. False when the
+    // key or value is not acceptable or the file cannot be written.
+    Q_INVOKABLE bool setSetting(const QString &key, const QVariant &value);
+    // For other front ends, such as the Omarchy shell plugin, that use this app
+    // as the engine: the games as JSON in the order the grid shows them, and a
+    // launch by game id. launchById is false when there is no such game.
+    QByteArray listJson() const;
+    bool launchById(const QString &id);
+    // True while Battle.net is kept running after a game; the app stays alive,
+    // without a window, until that time is up.
+    Q_INVOKABLE bool keeping() const { return m_battlenet.keeping(); }
+    // Lets the window put what the person does into the log.
+    Q_INVOKABLE void note(const QString &text);
+    // The window drew its first picture; logs how long the app had been running.
+    Q_INVOKABLE void frameShown();
+    // Gives freed memory back to the system, after the window was destroyed.
+    Q_INVOKABLE void trimMemory();
+
+public slots:
+    // Called over D-Bus by a second copy of the app, which then exits, so
+    // there is only ever one that supervises Battle.net.
+    void Show();
+
+signals:
+    void statusChanged();
+    void filterChanged();
+    void countChanged();
+    void storesChanged();
+    void settingsChanged();
+    // A game is on its way. When supervised the app has to stay alive to
+    // clean up after it (Battle.net), so the window hides; otherwise the app
+    // has nothing left to do and quits.
+    void launched(bool supervised);
+    // A supervised game is over. When not ok the window comes back to show why.
+    void sessionEnded(bool ok);
+    // Battle.net, kept running after a game, was stopped: nothing is left to wait for.
+    void keepEnded();
+    void showRequested();
+
+private:
+    void setStatus(const QString &text);
+    // Puts the games in the grid, ordered by when each was last played.
+    void publish();
+    // Takes the "starting" message away, whichever way it was shown.
+    void closeProgress();
+    // Works out which shops are installed.
+    void updateStores();
+
+    QString m_home;
+    QString m_steamRoot;
+    QString m_configPath;
+    GameModel m_model;
+    PlayHistory m_history;
+    CoverFetcher m_covers;
+    Notifier m_notifier;
+    // The game whose launch the notification is about.
+    QString m_launching;
+    QList<Game> m_games;
+    BattleNetSession m_battlenet;
+    BattleNetSettings m_battlenetSettings;
+    QString m_status;
+    QString m_filter;
+    QVariantList m_stores;
+    QString m_glyphFont;
+    bool m_onlineCovers = true;
+};

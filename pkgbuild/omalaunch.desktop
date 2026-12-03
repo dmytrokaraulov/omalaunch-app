@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Games
+Comment=Play your Steam and Battle.net games from one place
+Exec=omalaunch
+Icon=omalaunch
+Terminal=false
+Categories=Game;
+Keywords=omalaunch;games;launcher;steam;battle.net;wow;
+StartupWMClass=omalaunch

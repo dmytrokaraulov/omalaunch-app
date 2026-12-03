@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- A gamepad, drawn like the glyph icons in the Omarchy menu: one color, no
+       tile, with the d-pad and buttons cut out so the menu shows through.
+       The outline is a single path, so even-odd turns the cutouts into holes. -->
+  <path fill="@COLOR@" fill-rule="evenodd" transform="translate(0,-0.500)" d="
+    M17 16 H47
+    A13 13 0 0 1 57.410 36.790
+    A9 9 0 1 1 40.230 42
+    H23.770
+    A9 9 0 1 1 6.590 36.790
+    A13 13 0 0 1 17 16 Z
+    M17.500 22 h5 v4.700 h4.700 v5 h-4.700 v4.700 h-5 v-4.700 h-4.700 v-5 h4.700 Z
+    M40.600 32.500 a3.400 3.400 0 1 0 6.800 0 a3.400 3.400 0 1 0 -6.800 0 Z
+    M47.600 26 a3.400 3.400 0 1 0 6.800 0 a3.400 3.400 0 1 0 -6.800 0 Z"/>
+</svg>

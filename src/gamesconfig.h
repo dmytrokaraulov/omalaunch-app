@@ -1,0 +1,32 @@
+#pragma once
+
+#include <QList>
+#include <QString>
+
+#include "game.h"
+
+// How to run Battle.net: the client, its Proton prefix, and the Proton and
+// Steam Linux Runtime that start it. Empty fields get defaults from Steam's
+// folder in Backend.
+struct BattleNetSettings {
+    QString exe;
+    QString prefix;
+    QString proton;
+    QString runtime;
+    // Minutes Battle.net is kept running after a game closes, so the next game
+    // starts at once; 0 (the default) stops it with the game.
+    int keepMinutes = 0;
+};
+
+// The user's games.toml: the Battle.net setup plus games Omalaunch cannot
+// find on its own. Only the small subset of TOML this file uses is read:
+// [battlenet] and [[game]] tables of key = "value" lines, and # comments.
+struct GamesConfig {
+    BattleNetSettings battlenet;
+    QList<Game> games;
+    // [covers] online = false keeps the app from downloading cover art.
+    bool onlineCovers = true;
+};
+
+GamesConfig parseGamesConfig(const QString &text, const QString &home);
+GamesConfig loadGamesConfig(const QString &path, const QString &home);

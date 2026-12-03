@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+mkdir -p "$ROOT/build"
+cd "$ROOT/build"
+
+qmake6 "$ROOT/omalaunch.pro"
+make -j"$(nproc)"
+
+"$ROOT/bin/icon" > "$ROOT/build/omalaunch.svg"
+
+echo "Built $ROOT/build/omalaunch"

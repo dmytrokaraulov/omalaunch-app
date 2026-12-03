@@ -1,0 +1,665 @@
+#include <QDir>
+#include <QUuid>
+#include <QJsonDocument>
+#include <QImage>
+#include <QBuffer>
+#include <QFile>
+#include <QProcess>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "backend.h"
+#include "battlenetart.h"
+#include "configeditor.h"
+#include "coverfetcher.h"
+#include "gamemodel.h"
+#include "battlenet.h"
+#include "gamesconfig.h"
+#include "notifier.h"
+#include "osd.h"
+#include "playhistory.h"
+#include "processes.h"
+#include "steamscanner.h"
+#include "theme.h"
+#include "themedicon.h"
+#include "translator.h"
+
+class OmalaunchTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void scannerListsOnlyInstalledGames()
+    {
+        QTemporaryDir root;
+        makeSteam(root.path());
+        const auto games = SteamScanner::scan(root.path() + "/Steam");
+
+        QStringList names;
+        for (const auto &game : games)
+            names << game.name;
+        names.sort();
+        // Proton is a tool, and Unfinished is not fully installed.
+        QCOMPARE(names, QStringList({"Valheim", "Zorro"}));
+    }
+
+    void scannerFindsGamesInExtraLibrariesAndSkipsMissingOnes()
+    {
+        QTemporaryDir root;
+        makeSteam(root.path());
+        const auto directories = SteamScanner::libraryDirectories(root.path() + "/Steam");
+        // The default folder and the extra library; /nonexistent is skipped.
+        QCOMPARE(directories.size(), 2);
+    }
+
+    void scannerPrefersTheTallCover()
+    {
+        QTemporaryDir root;
+        makeSteam(root.path());
+        const auto games = SteamScanner::scan(root.path() + "/Steam");
+        for (const auto &game : games)
+            if (game.name == "Valheim")
+                QVERIFY(game.cover.endsWith("library_600x900.jpg"));
+    }
+
+    void scannerFindsNewerCacheNamesAndSkipsTheIcon()
+    {
+        QTemporaryDir root;
+        const QString cache = root.path() + "/appcache/librarycache/";
+        write(cache + "7/aaa.jpg", "icon");
+        write(cache + "7/bbb/library_capsule.jpg", "x");
+        write(cache + "7/ccc/library_header.jpg", "x");
+        QVERIFY(SteamScanner::findCover(root.path(), "7").endsWith("library_capsule.jpg"));
+        QFile::remove(cache + "7/bbb/library_capsule.jpg");
+        QVERIFY(SteamScanner::findCover(root.path(), "7").endsWith("library_header.jpg"));
+        QFile::remove(cache + "7/ccc/library_header.jpg");
+        QVERIFY(SteamScanner::findCover(root.path(), "7").isEmpty());
+    }
+
+    void initTestCase()
+    {
+        // No test may reach the network.
+        qputenv("OMALAUNCH_OFFLINE", "1");
+    }
+
+    void battleNetKeyArtComesFromTheClientsCache()
+    {
+        QTemporaryDir root;
+        const QString cache = root.path() + "/prefix/pfx/drive_c/users/steamuser/AppData/Local/Battle.net/Cache";
+        // One manifest names the product's key art; another holds the file's hash.
+        write(cache + "/aa/bb/products",
+              "{\"products\":[{\"id\":\"WoWF\",\"base\":{\"key_art\":\"wow#WOW_FOREVER_KEY_ART\"}},"
+              "{\"id\":\"Other\",\"base\":{\"key_art\":\"x#OTHER_KEY_ART\"}}],\"KEY_ART\":1}");
+        write(cache + "/cc/dd/files",
+              "{\"files\":{\"default\":{\"wow#WOW_FOREVER_KEY_ART\":"
+              "{\"hash\":\"d36c5deb8c5b9965bbdd286eb1459377\",\"name\":\"x.jpg\"}}}}");
+        write(cache + "/d3/6c/d36c5deb8c5b9965bbdd286eb1459377", QByteArray("\xFF\xD8\xFF\xE0jpegdata"));
+        const QString dest = root.path() + "/covers";
+
+        const QString cover = BattleNetArt::findCover(root.path() + "/prefix", "wowf", dest);
+        QVERIFY(cover.endsWith("/covers/wowf.jpg"));
+        QVERIFY(QFileInfo::exists(cover));
+        // A product the client does not list, or a prefix without a cache, gets nothing.
+        const QString other = root.path() + "/other-covers";
+        QVERIFY(BattleNetArt::findCover(root.path() + "/prefix", "Nope", other).isEmpty());
+        QVERIFY(BattleNetArt::findCover(root.path() + "/elsewhere", "WoWF", other).isEmpty());
+        // Once copied, the art is still found after the client's cache is gone.
+        QDir(cache).removeRecursively();
+        QCOMPARE(BattleNetArt::findCover(root.path() + "/prefix", "WoWF", dest), cover);
+    }
+
+    void coverFetcherPicksTheExactNameFromSteamsSearch()
+    {
+        const auto search = QJsonDocument::fromJson(
+            "{\"items\":[{\"id\":111,\"name\":\"Hades II: Demo\"},{\"id\":222,\"name\":\"Hades II\u2122\"}]}");
+        QCOMPARE(CoverFetcher::appIdFromSearch(search, "hades ii"), QString("222"));
+        QVERIFY(CoverFetcher::appIdFromSearch(search, "Hades").isEmpty());
+        QVERIFY(CoverFetcher::appIdFromSearch(QJsonDocument(), "Hades II").isEmpty());
+        QVERIFY(CoverFetcher::appIdFromSearch(search, "").isEmpty());
+    }
+
+    void coverFetcherChecksWhatItDownloaded()
+    {
+        QImage picture(300, 450, QImage::Format_RGB32);
+        picture.fill(Qt::blue);
+        QByteArray jpeg;
+        QBuffer buffer(&jpeg);
+        buffer.open(QIODevice::WriteOnly);
+        picture.save(&buffer, "JPG");
+        QVERIFY(CoverFetcher::isUsableImage(jpeg));
+        QVERIFY(!CoverFetcher::isUsableImage("<html>not found</html>"));
+        QVERIFY(!CoverFetcher::isUsableImage({}));
+        QImage icon(32, 32, QImage::Format_RGB32);
+        icon.fill(Qt::red);
+        QByteArray small;
+        QBuffer smallBuffer(&small);
+        smallBuffer.open(QIODevice::WriteOnly);
+        icon.save(&smallBuffer, "JPG");
+        QVERIFY(!CoverFetcher::isUsableImage(small));
+    }
+
+    void coverFetcherKeepsDownloadsAndDoesNothingOffline()
+    {
+        QTemporaryDir root;
+        CoverFetcher fetcher(root.path());
+        QCOMPARE(CoverFetcher::fileKey("steam:892970"), QString("steam_892970"));
+        QVERIFY(fetcher.cached("steam:1").isEmpty());
+        write(root.path() + "/steam_1.jpg", "x");
+        QCOMPARE(fetcher.cached("steam:1"), root.path() + "/steam_1.jpg");
+        // Disabled, it never queues a request (which would need the network).
+        fetcher.setEnabled(false);
+        QSignalSpy spy(&fetcher, &CoverFetcher::ready);
+        fetcher.request("steam:2", "Game", "2");
+        QTest::qWait(50);
+        QCOMPARE(spy.count(), 0);
+        QCOMPARE(CoverFetcher::imageUrls("5").first(), QString("https://cdn.cloudflare.steamstatic.com/steam/apps/5/library_600x900.jpg"));
+    }
+
+    void processScanFindsARunningProgramWithoutForking()
+    {
+        QProcess child;
+        child.start("sleep", {"31337.1234"});
+        QVERIFY(child.waitForStarted());
+        QVERIFY(BattleNetSession::processRunning("sleep 31337.1234"));
+        QVERIFY(BattleNetSession::processRunning("31337.1234"));
+        QVERIFY(!BattleNetSession::processRunning("absent-" + QUuid::createUuid().toString()));
+        child.kill();
+        child.waitForFinished();
+        QVERIFY(!BattleNetSession::processRunning("sleep 31337.1234"));
+    }
+
+    void battleNetLogTellsWhenAGameIsUpdating()
+    {
+        // Lines as Battle.net wrote them while WoW updated.
+        const QByteArray idle = "D [InstallManager] {Main} Update completed: wowf\n";
+        QVERIFY(!BattleNetSession::parseUpdate(idle, "WoWF").running);
+        QVERIFY(!BattleNetSession::parseUpdate("", "WoWF").running);
+
+        const QByteArray started =
+            "D 2026-11-11 18:48:30.202041 [InstallManager] {Main} Update started: wowf\n"
+            "D [ProductState] {Main} InstallState (wowf): currentOperationStatus=Running bytesToDownload=141680197 "
+            "downloadRate=165 downloadRemaining=141680197 progress=0.425 playableProgress=1 estimatedTimeSeconds=17196\n";
+        const auto running = BattleNetSession::parseUpdate(started, "WoWF");
+        QVERIFY(running.running);
+        QCOMPARE(running.percent, 43);
+
+        // Another game's update does not count; neither does one that finished.
+        QVERIFY(!BattleNetSession::parseUpdate(started, "Pro").running);
+        QVERIFY(!BattleNetSession::parseUpdate(started + "D [InstallManager] {Main} Update completed: wowf\n", "WoWF").running);
+        // An update that starts again after finishing is running.
+        QVERIFY(BattleNetSession::parseUpdate("Update started: wowf\nUpdate completed: wowf\nUpdate started: wowf\n", "WoWF").running);
+        QCOMPARE(BattleNetSession::parseUpdate("Update started: wowf\n", "WoWF").percent, -1);
+    }
+
+    void notificationArgumentsReplaceTheEarlierOne()
+    {
+        const auto first = Notifier::arguments("World of Warcraft", "Starting Battle.net…", Notifier::Normal, 30000, 0);
+        QVERIFY(first.contains("--print-id"));
+        QVERIFY(first.contains("--urgency=normal"));
+        QVERIFY(first.contains("--expire-time=30000"));
+        QVERIFY(first.contains("--app-name=Games"));
+        QVERIFY(!first.join(' ').contains("--replace-id"));
+        QCOMPARE(first.mid(first.size() - 2), QStringList({"World of Warcraft", "Starting Battle.net…"}));
+
+        const auto next = Notifier::arguments("World of Warcraft", "Launching the game…", Notifier::Normal, 30000, 77);
+        QVERIFY(next.contains("--replace-id=77"));
+
+        const auto failure = Notifier::arguments("WoW", "Battle.net needs you to log in", Notifier::Critical, 0, 77);
+        QVERIFY(failure.contains("--urgency=critical"));
+        QVERIFY(failure.contains("--expire-time=0"));
+    }
+
+    void osdPayloadIsTheJsonTheShellTakes()
+    {
+        const auto json = QJsonDocument::fromJson(Osd::payload("Launching the game…", 0)).object();
+        QCOMPARE(json.value("message").toString(), QString("Launching the game…"));
+        QCOMPARE(json.value("duration").toInt(-1), 0);
+        QVERIFY(!json.value("icon").toString().isEmpty());
+        QCOMPARE(QJsonDocument::fromJson(Osd::payload("Starting…", 4000)).object().value("duration").toInt(), 4000);
+        // The pill shows about 20 characters; every message used must fit.
+        for (const QString &message : {QString("Starting Battle.net…"), QString("Launching the game…"),
+                                       QString("Waiting for login…"), QString("Starting…")})
+            QVERIFY2(message.size() <= 21, qPrintable(message));
+    }
+
+    void backendListsGamesAsJsonInGridOrder()
+    {
+        QTemporaryDir home;
+        makeSteam(home.path() + "/.local/share");
+        write(home.path() + "/.local/share/Steam/steamapps/appmanifest_9.acf", manifest("9", "Aaa Game", 4));
+        Backend backend(home.path());
+        const auto games = QJsonDocument::fromJson(backend.listJson()).array();
+        QVERIFY(games.size() >= 2);
+        const auto first = games.at(0).toObject();
+        QVERIFY(!first.value("id").toString().isEmpty());
+        QVERIFY(first.contains("name") && first.contains("cover") && first.contains("store"));
+        // The same order the grid shows.
+        for (int row = 0; row < games.size(); ++row)
+            QCOMPARE(games.at(row).toObject().value("id").toString(), backend.games()->data(backend.games()->index(row, 0), GameModel::GameIdRole).toString());
+        QVERIFY(!backend.launchById("steam:no-such-game"));
+    }
+
+    void steamIsNeverStartedTwice()
+    {
+        // None running: Steam is started and starts the game.
+        QCOMPARE(SteamScanner::launchArguments("892970", 0), QStringList({"steam://rungameid/892970"}));
+        // One or more running: the game is only handed over, Steam is not started.
+        QCOMPARE(SteamScanner::launchArguments("892970", 1), QStringList({"-ifrunning", "steam://rungameid/892970"}));
+        QCOMPARE(SteamScanner::launchArguments("892970", 2), QStringList({"-ifrunning", "steam://rungameid/892970"}));
+    }
+
+    void programCountLooksAtTheProgramNotItsArguments()
+    {
+        const QString unique = "unique-" + QUuid::createUuid().toString(QUuid::Id128);
+        QProcess child;
+        // The shell's extra argument is only a name; the shell itself waits.
+        child.start("/bin/sh", {"-c", "sleep 30; true", unique});
+        QVERIFY(child.waitForStarted());
+        // The child may not have replaced itself with sleep yet.
+        QTRY_VERIFY(Processes::commandLineContains(unique));
+        // The text is only an argument of the shell, so no program matches it...
+        QCOMPARE(Processes::countByProgram(unique), 0);
+        // ...while the shell itself is found.
+        QVERIFY(Processes::countByProgram("/bin/sh") >= 1);
+        child.kill();
+        child.waitForFinished();
+    }
+
+    void configCanTurnOnlineCoversOff()
+    {
+        QVERIFY(parseGamesConfig("", "/h").onlineCovers);
+        QVERIFY(!parseGamesConfig("[covers]\nonline = false # no downloads\n", "/h").onlineCovers);
+        QVERIFY(parseGamesConfig("[covers]\nonline = true\n", "/h").onlineCovers);
+    }
+
+    void configCanKeepBattleNetRunningAfterAGame()
+    {
+        QCOMPARE(parseGamesConfig("", "/h").battlenet.keepMinutes, 0);
+        QCOMPARE(parseGamesConfig("[battlenet]\nkeep_running = 10\n", "/h").battlenet.keepMinutes, 10);
+        QCOMPARE(parseGamesConfig("[battlenet]\nkeep_running = \"15m\" # a quarter hour\n", "/h").battlenet.keepMinutes, 15);
+        QCOMPARE(parseGamesConfig("[battlenet]\nkeep_running = true\n", "/h").battlenet.keepMinutes, 10);
+        QCOMPARE(parseGamesConfig("[battlenet]\nkeep_running = false\n", "/h").battlenet.keepMinutes, 0);
+        QCOMPARE(parseGamesConfig("[battlenet]\nkeep_running = 99999\n", "/h").battlenet.keepMinutes, 240);
+        QCOMPARE(parseGamesConfig("[battlenet]\nkeep_running = -5\n", "/h").battlenet.keepMinutes, 0);
+    }
+
+    void configEditorChangesOneLineAndKeepsTheRest()
+    {
+        const QString file =
+            "# my notes\n"
+            "[battlenet]\n"
+            "exe = \"/a/Battle.net.exe\" # the client\n"
+            "# keep_running = 10\n"
+            "prefix = \"/p\"\n"
+            "\n"
+            "# a comment before the game\n"
+            "[[game]]\n"
+            "name = \"WoW\"\n"
+            "product = \"WoWF\"\n"
+            "[covers]\n"
+            "online = true\n";
+        // An existing key is replaced in place.
+        QString out = ConfigEditor::setValue(file, "battlenet", "prefix", ConfigEditor::quote("/new"));
+        QVERIFY(out.contains("prefix = \"/new\"\n"));
+        QVERIFY(!out.contains("prefix = \"/p\""));
+        QVERIFY(out.contains("# my notes") && out.contains("# the client") && out.contains("# a comment before the game"));
+        QCOMPARE(out.count('\n'), file.count('\n'));
+        // A key that is only commented out is added after the section's last key, before the games.
+        out = ConfigEditor::setValue(file, "battlenet", "keep_running", "15");
+        QVERIFY(out.indexOf("prefix = \"/p\"") < out.indexOf("keep_running = 15"));
+        QVERIFY(out.indexOf("keep_running = 15") < out.indexOf("[[game]]"));
+        QVERIFY(out.contains("# keep_running = 10"));
+        QCOMPARE(parseGamesConfig(out, "/h").battlenet.keepMinutes, 15);
+        QCOMPARE(parseGamesConfig(out, "/h").games.size(), 1);
+        // A section that is missing is added at the end.
+        out = ConfigEditor::setValue("[battlenet]\nexe = \"/x\"\n", "covers", "online", "false");
+        QVERIFY(out.endsWith("\n[covers]\nonline = false\n"));
+        QVERIFY(!parseGamesConfig(out, "/h").onlineCovers);
+        // An empty file gets the section; a file without a final newline keeps its last line.
+        QCOMPARE(ConfigEditor::setValue("", "covers", "online", "true"), QString("[covers]\nonline = true\n"));
+        QVERIFY(ConfigEditor::setValue("[covers]\nonline = true", "covers", "online", "false").contains("online = false"));
+        // Changing a value twice gives the same file as changing it once.
+        const QString once = ConfigEditor::setValue(file, "covers", "online", "false");
+        QCOMPARE(ConfigEditor::setValue(once, "covers", "online", "false"), once);
+        QVERIFY(ConfigEditor::quotable("/a b/c") && !ConfigEditor::quotable("a\"b") && !ConfigEditor::quotable("a\nb"));
+    }
+
+    void settingsAreWrittenToGamesTomlAndReadBack()
+    {
+        QTemporaryDir home;
+        const QString config = home.path() + "/.config/omalaunch/games.toml";
+        write(config, "# mine\n[battlenet]\nexe = \"/old.exe\"\n[[game]]\nname = \"WoW\"\nproduct = \"WoWF\"\nprocess = \"Wow.exe\"\n");
+        Backend backend(home.path());
+        QCOMPARE(backend.settings().value("exe").toString(), QString("/old.exe"));
+        QVERIFY(!backend.settings().value("exeFound").toBool());
+        QVERIFY(backend.settings().value("onlineCovers").toBool());
+
+        QSignalSpy changed(&backend, &Backend::settingsChanged);
+        QVERIFY(backend.setSetting("battlenet.keep_running", 30));
+        QVERIFY(backend.setSetting("covers.online", false));
+        QVERIFY(backend.setSetting("battlenet.exe", "/new/Battle.net.exe"));
+        QCOMPARE(changed.count(), 3);
+        QCOMPARE(backend.settings().value("keepMinutes").toInt(), 30);
+        QVERIFY(!backend.settings().value("onlineCovers").toBool());
+        QCOMPARE(backend.settings().value("exe").toString(), QString("/new/Battle.net.exe"));
+
+        QFile file(config);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(file.readAll());
+        QVERIFY(text.contains("# mine") && text.contains("name = \"WoW\""));
+        // The first save leaves a copy of the file as it was.
+        QFile backup(config + ".bak");
+        QVERIFY(backup.open(QIODevice::ReadOnly));
+        QVERIFY(QString::fromUtf8(backup.readAll()).contains("exe = \"/old.exe\""));
+
+        // Values that cannot be written are refused and change nothing.
+        QVERIFY(!backend.setSetting("battlenet.exe", "bad\"quote"));
+        QVERIFY(!backend.setSetting("nope.key", 1));
+        QVERIFY(backend.setSetting("battlenet.keep_running", 99999));
+        QCOMPARE(backend.settings().value("keepMinutes").toInt(), 240);
+    }
+
+    void storesAreTheInstalledShops()
+    {
+        QTemporaryDir home;
+        const QString exe = home.path() + "/Battle.net.exe";
+        write(exe, "x");
+        Backend withoutBattleNet(home.path());
+        for (const auto &store : withoutBattleNet.stores())
+            QVERIFY(store.toMap().value("id").toString() != "battlenet");
+        write(home.path() + "/.config/omalaunch/games.toml", ("[battlenet]\nexe = \"" + exe + "\"\n").toUtf8());
+        Backend withBattleNet(home.path());
+        QStringList ids;
+        for (const auto &store : withBattleNet.stores())
+            ids << store.toMap().value("id").toString();
+        QVERIFY(ids.contains("battlenet"));
+        // A glyph is only offered with a Nerd Font that has it; without one the
+        // buttons use theme icons and letters, so no store ever has a blank button.
+        for (const auto &store : withBattleNet.stores()) {
+            const auto glyph = store.toMap().value("glyph").toString();
+            QVERIFY(glyph.isEmpty() || !withBattleNet.glyphFont().isEmpty());
+            QVERIFY(withBattleNet.glyphFont().isEmpty() || withBattleNet.glyphFont().contains("Nerd Font"));
+        }
+    }
+
+    void modelChangesACoverInPlace()
+    {
+        GameModel model;
+        Game a;
+        a.id = "x:1"; a.name = "A"; a.store = "steam";
+        model.setGames({a});
+        QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+        QSignalSpy reset(&model, &QAbstractItemModel::modelReset);
+        model.setCover("x:1", "/tmp/c.jpg");
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(reset.count(), 0);
+        QCOMPARE(model.at(0)->cover, QString("/tmp/c.jpg"));
+    }
+
+    void scannerReadsLastPlayedFromSteamsLocalConfig()
+    {
+        QTemporaryDir root;
+        makeSteam(root.path());
+        const auto games = SteamScanner::scan(root.path() + "/Steam");
+        QHash<QString, qint64> played;
+        for (const auto &game : games)
+            played.insert(game.name, game.lastPlayed);
+        // Zorro (app 3) and Valheim (app 1) come from localconfig.vdf; the
+        // same id 1 under another section is ignored.
+        QCOMPARE(played.value("Zorro"), qint64(900));
+        QCOMPARE(played.value("Valheim"), qint64(500));
+    }
+
+    void modelOrdersByLastPlayedThenName()
+    {
+        GameModel model;
+        Game never{"n", "Alpha", "steam", {}, {}, {}, {}, 0};
+        Game old{"o", "Zeta", "steam", {}, {}, {}, {}, 100};
+        Game recent{"r", "Mid", "steam", {}, {}, {}, {}, 200};
+        Game never2{"m", "Beta", "steam", {}, {}, {}, {}, 0};
+        model.setGames({never, old, never2, recent});
+        QStringList names;
+        for (int i = 0; i < model.rowCount(); ++i)
+            names << model.at(i)->name;
+        QCOMPARE(names, QStringList({"Mid", "Zeta", "Alpha", "Beta"}));
+    }
+
+    void historySurvivesARestartAndPutsALaunchedGameFirst()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.path() + "/state/last-played.json";
+        {
+            PlayHistory history(path);
+            QCOMPARE(history.time("battlenet:wow"), qint64(0));
+            history.record("battlenet:wow", 1234);
+        }
+        PlayHistory reloaded(path);
+        QCOMPARE(reloaded.time("battlenet:wow"), qint64(1234));
+        QVERIFY(QFileInfo::exists(path));
+    }
+
+    void backendRanksALaunchedGameFirst()
+    {
+        QTemporaryDir home;
+        makeSteam(home.path());
+        QDir().mkpath(home.path() + "/.local/share");
+        QVERIFY(QFile::rename(home.path() + "/Steam", home.path() + "/.local/share/Steam"));
+        // A history entry newer than anything in Steam puts Valheim on top.
+        PlayHistory history(home.path() + "/.local/state/omalaunch/last-played.json");
+        history.record("steam:1", 5000);
+
+        Backend backend(home.path());
+        QCOMPARE(backend.games()->index(0, 0).data(GameModel::NameRole).toString(), QString("Valheim"));
+    }
+
+    void staleSessionFileIsRemovedWhenBattleNetIsNotRunning()
+    {
+        // This reads the real process list, so it cannot run while Battle.net
+        // is open on the machine, and must never touch a session in progress.
+        QProcess check;
+        check.setStandardOutputFile(QProcess::nullDevice());
+        check.start("pgrep", {"-f", "Battle\\.net\\.exe"});
+        check.waitForFinished(2000);
+        if (check.exitCode() == 0)
+            QSKIP("Battle.net is running on this machine");
+
+        QTemporaryDir dir;
+        BattleNetSession session;
+        BattleNetSession::Settings settings;
+        settings.stateDir = dir.path();
+        session.configure(settings);
+        write(dir.path() + "/session.json", "{\"name\":\"WoW\",\"process\":\"Wow.exe\"}");
+
+        session.recover();
+        // Nothing to clean up, so the leftover note goes and nothing starts.
+        QVERIFY(!QFileInfo::exists(dir.path() + "/session.json"));
+        QVERIFY(!session.busy());
+    }
+
+    void configReadsBattleNetAndGames()
+    {
+        const auto config = parseGamesConfig(
+            "# my games\n"
+            "[battlenet]\n"
+            "exe = \"~/Games/Battle.net.exe\"\n"
+            "prefix = \"/p\"\n"
+            "[[game]]\n"
+            "name = \"World of Warcraft\"\n"
+            "product = \"WoWF\"\n"
+            "process = \"Wow.exe\"\n"
+            "[[game]]\n"
+            "product = \"orphan\"\n",
+            "/home/me");
+        QCOMPARE(config.battlenet.exe, QString("/home/me/Games/Battle.net.exe"));
+        QCOMPARE(config.battlenet.prefix, QString("/p"));
+        // The second table has no name, so it is dropped.
+        QCOMPARE(config.games.size(), 1);
+        QCOMPARE(config.games.first().store, QString("battlenet"));
+        QCOMPARE(config.games.first().product, QString("WoWF"));
+        QCOMPARE(config.games.first().id, QString("battlenet:World of Warcraft"));
+    }
+
+    void configIgnoresTrailingComments()
+    {
+        const auto config = parseGamesConfig(
+            "[[game]]\n"
+            "name = \"World of Warcraft\"   # shown in the grid\n"
+            "product = \"WoWF\"      # what Battle.net is asked to launch\n"
+            "process = Wow.exe  # unquoted\n",
+            "/home/me");
+        QCOMPARE(config.games.first().name, QString("World of Warcraft"));
+        QCOMPARE(config.games.first().product, QString("WoWF"));
+        QCOMPARE(config.games.first().process, QString("Wow.exe"));
+    }
+
+    void modelSortsAndFilters()
+    {
+        GameModel model;
+        model.setGames({{"b", "beta", "steam", {}, {}, {}, {}}, {"a", "Alpha", "steam", {}, {}, {}, {}}});
+        QCOMPARE(model.rowCount(), 2);
+        QCOMPARE(model.at(0)->name, QString("Alpha"));
+        model.setFilter("BET");
+        QCOMPARE(model.rowCount(), 1);
+        QCOMPARE(model.at(0)->name, QString("beta"));
+        QVERIFY(model.at(5) == nullptr);
+    }
+
+    void backendShowsSteamAndConfiguredGames()
+    {
+        QTemporaryDir home;
+        makeSteam(home.path());
+        QDir().mkpath(home.path() + "/.config/omalaunch");
+        write(home.path() + "/.config/omalaunch/games.toml",
+              "[[game]]\nname = \"World of Warcraft\"\nproduct = \"WoWF\"\nprocess = \"Wow.exe\"\n");
+        // makeSteam puts Steam under <root>/Steam; Backend expects it under the home's .local/share.
+        QDir().mkpath(home.path() + "/.local/share");
+        QVERIFY(QFile::rename(home.path() + "/Steam", home.path() + "/.local/share/Steam"));
+
+        Backend backend(home.path());
+        QCOMPARE(backend.count(), 3);
+        backend.setFilter("warcraft");
+        QCOMPARE(backend.count(), 1);
+    }
+
+    void battleNetSaysWhatIsMissing()
+    {
+        BattleNetSession session;
+        session.configure({});
+        QString message;
+        connect(&session, &BattleNetSession::status, this, [&](const QString &text) { message = text; });
+        QVERIFY(!session.launch("WoW", "WoWF", "Wow.exe"));
+        QVERIFY(!message.isEmpty());
+        QVERIFY(!session.busy());
+    }
+
+    void themeFallsBack()
+    {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        QCOMPARE(theme.accent(), QString("#FFD60A"));
+        QCOMPARE(theme.accentForeground(), QString("black"));
+    }
+
+    void themeReadsThePalette()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("theme");
+        write(dir.path() + "/theme/colors.toml",
+              "mode = \"light\"\naccent = \"#112233\"\nbackground = \"#ffffff\"\n"
+              "lighter_background = \"#eeeeee\"\nforeground = \"not-a-color\"\n");
+
+        Theme theme(dir.path());
+        QCOMPARE(theme.accent(), QString("#112233"));
+        QCOMPARE(theme.background(), QString("#ffffff"));
+        QCOMPARE(theme.surface(), QString("#eeeeee"));
+        QVERIFY(!theme.dark());
+        // A value that is not #RRGGBB falls back to the default.
+        QCOMPARE(theme.foreground(), QString("#e4e4e7"));
+    }
+
+    void iconTakesTheMenuTextColor()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/colors.toml", "accent = \"#7aa2f7\"\nbackground = \"#1a1b26\"\nforeground = \"#a9b1d6\"\n");
+        const QString svg = "fill=@COLOR@";
+        // The theme's foreground, like the menu's own glyph icons.
+        QCOMPARE(ThemedIcon::render(svg, dir.path() + "/colors.toml"), QString("fill=#a9b1d6"));
+
+        // No theme file, or a color that is not #RRGGBB, gives the default.
+        QCOMPARE(ThemedIcon::render(svg, dir.path() + "/missing.toml"), QString("fill=#d4d4d8"));
+        write(dir.path() + "/bad.toml", "foreground = \"blue\"\n");
+        QCOMPARE(ThemedIcon::render(svg, dir.path() + "/bad.toml"), QString("fill=#d4d4d8"));
+    }
+
+    void iconIsWrittenOnlyWhenItChanges()
+    {
+        QTemporaryDir home;
+        write(home.path() + "/colors.toml", "foreground = \"#a9b1d6\"\n");
+        const QString colors = home.path() + "/colors.toml";
+        const QString icon = home.path() + "/.local/share/icons/hicolor/scalable/apps/omalaunch.svg";
+
+        QVERIFY(ThemedIcon::installIcon("<svg fill=\"@COLOR@\"/>", home.path(), colors));
+        QVERIFY(QFileInfo::exists(icon));
+        QVERIFY(!ThemedIcon::installIcon("<svg fill=\"@COLOR@\"/>", home.path(), colors));
+
+        // A theme switch changes the colors, so the icon is rewritten.
+        write(colors, "foreground = \"#ff0000\"\n");
+        QVERIFY(ThemedIcon::installIcon("<svg fill=\"@COLOR@\"/>", home.path(), colors));
+        QFile file(icon);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.readAll().contains("#ff0000"));
+    }
+
+    void hookRunsTheRefreshCommand()
+    {
+        QVERIFY(ThemedIcon::hookScript().startsWith("#!/bin/bash"));
+        QVERIFY(ThemedIcon::hookScript().contains("omalaunch --refresh-icon"));
+    }
+
+    void translatorFallsBackToEnglish()
+    {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.language(), QString("en"));
+        QVERIFY(translator.translate("Main", "Save").isNull());
+    }
+
+private:
+    static void write(const QString &path, const QByteArray &contents)
+    {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(contents);
+    }
+
+    static QByteArray manifest(const QString &id, const QString &name, int flags)
+    {
+        return QString("\"AppState\"\n{\n\t\"appid\"\t\t\"%1\"\n\t\"name\"\t\t\"%2\"\n\t\"StateFlags\"\t\t\"%3\"\n}\n")
+            .arg(id, name).arg(flags).toUtf8();
+    }
+
+    // A fake Steam: a default library, one extra library, and a library that does not exist.
+    static void makeSteam(const QString &root)
+    {
+        const QString steam = root + "/Steam", extra = root + "/Extra";
+        write(steam + "/steamapps/libraryfolders.vdf",
+              QString("\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"%1\"\n\t}\n"
+                      "\t\"1\"\n\t{\n\t\t\"path\"\t\t\"/nonexistent\"\n\t}\n}\n").arg(extra).toUtf8());
+        write(steam + "/steamapps/appmanifest_1.acf", manifest("1", "Valheim", 4));
+        write(steam + "/steamapps/appmanifest_2.acf", manifest("2", "Proton Experimental", 4));
+        write(extra + "/steamapps/appmanifest_3.acf", manifest("3", "Zorro", 6));
+        write(extra + "/steamapps/appmanifest_4.acf", manifest("4", "Unfinished", 2));
+        write(steam + "/userdata/42/config/localconfig.vdf",
+              "\"UserLocalConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n"
+              "\t\t\t\t\"apps\"\n\t\t\t\t{\n"
+              "\t\t\t\t\t\"1\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"LastPlayed\"\t\t\"500\"\n\t\t\t\t\t}\n"
+              "\t\t\t\t\t\"3\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"LastPlayed\"\t\t\"900\"\n\t\t\t\t\t}\n"
+              "\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n"
+              "\t\"Other\"\n\t{\n\t\t\"1\"\n\t\t{\n\t\t\t\"LastPlayed\"\t\t\"9999\"\n\t\t}\n\t}\n}\n");
+        write(steam + "/appcache/librarycache/1/abc/library_600x900.jpg", "x");
+        write(steam + "/appcache/librarycache/1/header.jpg", "x");
+    }
+};
+
+QTEST_MAIN(OmalaunchTests)
+#include "omalaunch_tests.moc"

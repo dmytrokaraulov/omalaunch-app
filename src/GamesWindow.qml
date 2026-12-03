@@ -1,0 +1,539 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+    // A fixed size is what makes Hyprland (and most tiling compositors) open the
+    // window floating and centered, like Omarchy's own apps, with no window rule
+    // for the user to add. It shrinks to fit small screens.
+    readonly property int fixedWidth: Math.min(1100, Math.round(Screen.desktopAvailableWidth * 0.9))
+    readonly property int fixedHeight: Math.min(760, Math.round(Screen.desktopAvailableHeight * 0.9))
+    width: fixedWidth
+    height: fixedHeight
+    minimumWidth: fixedWidth
+    maximumWidth: fixedWidth
+    minimumHeight: fixedHeight
+    maximumHeight: fixedHeight
+    visible: true
+    title: qsTr("Games")
+    color: theme.background
+
+    // The system's monospace font, which Omarchy sets for its own bar and menus
+    // (`omarchy font set`). Every Label and Control below inherits it.
+    font.family: "monospace"
+
+    // Everything is painted from the Omarchy theme, and follows it live.
+    Material.theme: theme.dark ? Material.Dark : Material.Light
+    Material.accent: theme.accent
+    Material.background: theme.background
+    Material.foreground: theme.foreground
+    Material.roundedScale: theme.radius
+
+    property bool helpVisible: false
+
+    // What the window does goes in the log too.
+    onVisibleChanged: backend.note("window " + (visible ? "shown" : "hidden"))
+    // The time to the first picture, which is what a person waits for.
+    property bool firstFrame: true
+    onFrameSwapped: if (firstFrame) { firstFrame = false; backend.frameShown() }
+    onActiveChanged: { backend.note("window " + (active ? "focused" : "lost focus")); if (active) ensureFocus() }
+    onHelpVisibleChanged: backend.note("help " + (helpVisible ? "opened" : "closed"))
+
+    // Closing the window (Super+W, the close button) ends the app, as it does for
+    // Omarchy's own apps. While a Battle.net game runs the window is destroyed,
+    // not closed, so this never ends that supervision. The one exception is a
+    // Battle.net kept ready for the next game: the app still has to stop it, so
+    // closing then only removes the window (see leave()).
+    //
+    // Qt.quit() asks every window to close, which comes back here; `quitting`
+    // lets that second round through instead of refusing it forever.
+    property bool quitting: false
+    onClosing: function(close) {
+        if (win.quitting)
+            return
+        if (backend.keeping()) {
+            close.accepted = false
+            win.leaveRequested()
+        } else {
+            win.quitting = true
+            Qt.callLater(Qt.quit)
+        }
+    }
+
+    // Leaving ends the app, unless it still has to stop a Battle.net it keeps
+    // ready for the next game: then only the window goes, and the app waits.
+    signal leaveRequested()
+    function leave() {
+        if (backend.keeping()) {
+            win.leaveRequested()
+        } else {
+            win.quitting = true
+            Qt.quit()
+        }
+    }
+
+    // Whatever happened to the focus, the arrow keys must always find the games:
+    // when the window gets focus and neither the search nor the grid holds it,
+    // the grid takes it.
+    function ensureFocus() {
+        if (!search.activeFocus && !grid.activeFocus && !bar.activeFocus)
+            grid.forceActiveFocus()
+    }
+
+    // The screen is three regions in a loop: the search line on top, the games,
+    // and the bottom bar with the shops and the settings. Down and Up walk the
+    // loop one way and the other, and Tab and Shift+Tab walk it from anywhere.
+    // Leaving the games for the bar remembers the column, so Up comes back to
+    // the same card in the last row.
+    property int barColumn: 0
+    function goToSearch() { search.forceActiveFocus() }
+    function goToGames() { grid.forceActiveFocus() }
+    function goToBar() {
+        barColumn = grid.currentIndex >= 0 ? grid.currentIndex % grid.columns : 0
+        bar.current = Math.min(bar.current, bar.count - 1)
+        bar.forceActiveFocus()
+    }
+    // Tab goes games, shops, settings, search: the shops and the settings are two
+    // stops of their own, though Left and Right also walk across both.
+    function goToShops() {
+        barColumn = grid.currentIndex >= 0 ? grid.currentIndex % grid.columns : 0
+        bar.current = bar.shops > 0 ? Math.min(bar.lastShop, bar.shops - 1) : 0
+        bar.forceActiveFocus()
+    }
+    function goToSettings() {
+        bar.current = bar.shops
+        bar.forceActiveFocus()
+    }
+    function goToLastRow() {
+        if (grid.count > 0) {
+            const lastRowStart = Math.floor((grid.count - 1) / grid.columns) * grid.columns
+            grid.currentIndex = Math.min(grid.count - 1, lastRowStart + barColumn)
+        }
+        grid.forceActiveFocus()
+    }
+
+    // The settings window is made when asked for and destroyed when closed. It
+    // belongs to this window, so it goes away with it.
+    // What a bar button looks like when it has the keys: the stronger fill and thin
+    // accent border the search line gets, so focus reads the same everywhere.
+    component FocusMark: Rectangle {
+        property bool active: false
+        anchors.fill: parent
+        radius: theme.radius
+        color: Qt.alpha(theme.foreground, active ? 0.10 : 0)
+        border.width: active ? 1 : 0
+        border.color: theme.accent
+    }
+
+    property var settingsWindow: null
+    Component { id: settingsComponent; SettingsWindow {} }
+    function openSettings() {
+        if (settingsWindow) {
+            settingsWindow.raise()
+            settingsWindow.requestActivate()
+            return
+        }
+        backend.note("settings opened")
+        settingsWindow = settingsComponent.createObject(win, { "transientParent": win })
+        settingsWindow.visibleChanged.connect(function() {
+            if (win.settingsWindow && !win.settingsWindow.visible) {
+                backend.note("settings closed")
+                win.settingsWindow.destroy()
+                win.settingsWindow = null
+            }
+        })
+    }
+
+    function bringBack() {
+        win.show(); win.raise(); win.requestActivate()
+    }
+
+    // Typing never needs a shortcut key: any letter goes to the search box.
+    Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; onActivated: { win.quitting = true; Qt.quit() } }
+    // Qt counts the settings window as part of this one for shortcuts, so while it
+    // is open these two step aside and its own Escape closes only it.
+    Shortcut { sequence: "F1"; context: Qt.WindowShortcut; enabled: !win.settingsWindow; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "Ctrl+,"; context: Qt.WindowShortcut; onActivated: win.openSettings() }
+    Shortcut { sequence: "F5"; context: Qt.ApplicationShortcut; onActivated: backend.reload() }
+    // Escape peels one layer off at a time, like Omarchy's own launcher: the help,
+    // then the search text, then the app.
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.WindowShortcut
+        enabled: !win.settingsWindow
+        onActivated: {
+            if (win.helpVisible) win.helpVisible = false
+            else if (search.text.length > 0) search.text = ""
+            else win.leave()
+        }
+    }
+
+    // Right-to-left languages mirror the window; the Translator sets the
+    // application's layout direction.
+    Item {
+        anchors.fill: parent
+        LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+        LayoutMirroring.childrenInherit: true
+
+        // Like the Omarchy menu: start typing anywhere and the letters land
+        // in the search box. Keys the grid does not use bubble up to here.
+        Keys.onPressed: (event) => {
+            // An arrow key that reaches here means no list has the focus: give
+            // it back to the games instead of leaving the keys dead.
+            if (!win.helpVisible && !search.activeFocus && !grid.activeFocus && !bar.activeFocus
+                    && (event.key === Qt.Key_Up || event.key === Qt.Key_Down
+                        || event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+                grid.forceActiveFocus()
+                event.accepted = true
+                return
+            }
+            const printable = event.text.length > 0 && event.text.charCodeAt(0) >= 32
+            const command = event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
+            if (win.helpVisible || !printable || command || search.activeFocus)
+                return
+            search.forceActiveFocus()
+            search.text += event.text
+            search.cursorPosition = search.length
+            event.accepted = true
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 12
+
+            RowLayout {
+                Layout.fillWidth: true
+                // The cards sit 8 px inside their grid cells; the search line and the
+                // hint below line up with the card edges, not with the grid cells.
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+                spacing: 12
+
+                // The search line looks like the one in Omarchy's app launcher: a flat
+                // box tinted with the text color, in the menu's monospace font.
+                Rectangle {
+                    id: searchBox
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 40
+                    radius: theme.radius
+                    // Like Omarchy's own text fields: a stronger fill and a thin
+                    // accent border show that the search line has the keys.
+                    color: Qt.alpha(theme.foreground, search.activeFocus ? 0.10 : 0.06)
+                    border.width: search.activeFocus ? 1 : 0
+                    border.color: theme.accent
+
+                    // A TextInput, not a Text, so input methods (fcitx5) can compose into it.
+                    TextInput {
+                        id: search
+                        anchors {
+                            left: parent.left; right: parent.right
+                            verticalCenter: parent.verticalCenter
+                            leftMargin: 12; rightMargin: 12
+                        }
+                        color: theme.foreground
+                        font.family: "monospace"
+                        font.pixelSize: 16
+                        clip: true
+                        selectByMouse: false
+                        text: backend.filter
+                        onTextChanged: { backend.filter = text; grid.currentIndex = 0 }
+
+                        // Like the Omarchy menu, typing only appends: the caret stays
+                        // hidden at the end and Backspace takes letters away.
+                        cursorDelegate: Item {}
+                        onCursorPositionChanged: if (cursorPosition !== length) cursorPosition = length
+                        onSelectedTextChanged: if (selectedText) deselect()
+
+                        Text {
+                            anchors.fill: parent
+                            visible: search.text.length === 0 && search.preeditText.length === 0
+                            text: qsTr("Search games…")
+                            color: theme.foreground
+                            opacity: 0.58
+                            font: search.font
+                            elide: Text.ElideRight
+                        }
+
+                        // Enter plays the selected game, as in the Omarchy menu. Down
+                        // or Tab moves into the games to pick one with the arrows.
+                        // Escape is handled for the whole window, above.
+                        // Down or Tab goes to the games, Up or Shift+Tab to the bottom bar;
+                        // the games' first row and the bar's Down come here. Left and
+                        // Right have nothing to move in a search line, so they do nothing.
+                        Keys.onDownPressed: win.goToGames()
+                        Keys.onTabPressed: (event) => { if (event.modifiers & Qt.ShiftModifier) win.goToSettings(); else win.goToGames() }
+                        Keys.onUpPressed: win.goToBar()
+                        Keys.onBacktabPressed: win.goToSettings()
+                        Keys.onReturnPressed: backend.launch(grid.currentIndex)
+                    }
+                }
+
+                Label {
+                    text: qsTr("%n games", "", backend.count)
+                    color: theme.subtle
+                }
+            }
+
+            GridView {
+                id: grid
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                focus: true
+                model: backend.games
+                keyNavigationEnabled: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                // Whole columns that fill the width, so the grid has no ragged edge.
+                readonly property int columns: Math.max(1, Math.floor(width / 200))
+                cellWidth: Math.floor(width / columns)
+                cellHeight: Math.round(cellWidth * 1.5) + 40
+
+                Keys.onReturnPressed: backend.launch(currentIndex)
+                Keys.onSpacePressed: backend.launch(currentIndex)
+                // Up from the first row goes to the search box.
+                Keys.onUpPressed: { if (currentIndex < columns) win.goToSearch(); else moveCurrentIndexUp() }
+                // Down from the last row, where no card is below, goes to the bar.
+                Keys.onDownPressed: { if (count === 0 || currentIndex + columns >= count) win.goToBar(); else moveCurrentIndexDown() }
+                // Shift+Tab arrives as Backtab on most keyboards, as Tab with Shift on others.
+                Keys.onTabPressed: (event) => { if (event.modifiers & Qt.ShiftModifier) win.goToSearch(); else win.goToShops() }
+                Keys.onBacktabPressed: win.goToSearch()
+
+                ScrollBar.vertical: ScrollBar {}
+
+                delegate: Item {
+                    id: cell
+                    required property int index
+                    required property string name
+                    required property string store
+                    required property string cover
+
+                    width: grid.cellWidth
+                    height: grid.cellHeight
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        radius: theme.radius
+                        color: theme.surface
+                        border.width: cell.GridView.isCurrentItem && grid.activeFocus ? 2 : 0
+                        border.color: theme.accent
+
+                        // The cover when Steam has one, otherwise the name's first letter.
+                        Item {
+                            id: art
+                            anchors { top: parent.top; left: parent.left; right: parent.right; margins: 3 }
+                            height: parent.height - 46
+                            clip: true
+
+                            Rectangle {
+                                anchors.fill: parent
+                                color: theme.selection
+                                visible: image.status !== Image.Ready
+                                Label {
+                                    anchors.centerIn: parent
+                                    text: cell.name.charAt(0).toUpperCase()
+                                    font.pixelSize: 64
+                                    color: theme.subtle
+                                }
+                            }
+                            Image {
+                                id: image
+                                anchors.fill: parent
+                                source: cell.cover ? "file://" + cell.cover : ""
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                sourceSize.width: 400
+                            }
+                        }
+
+                        Label {
+                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
+                            height: 34
+                            text: cell.name
+                            color: theme.foreground
+                            elide: Text.ElideRight
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            verticalAlignment: Text.AlignVCenter
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: { grid.currentIndex = cell.index; grid.forceActiveFocus() }
+                        onDoubleClicked: backend.launch(cell.index)
+                    }
+                }
+
+                Label {
+                    anchors.centerIn: parent
+                    visible: grid.count === 0
+                    color: theme.subtle
+                    text: backend.filter ? qsTr("No games match") : qsTr("No installed games found")
+                }
+            }
+
+            // The bottom bar: the shops installed here on the left, to open one on
+            // its own; the settings on the right. It is a region of its own for the
+            // keyboard: Left and Right pick, Enter opens, Up goes back to the games,
+            // Down on to the search line.
+            FocusScope {
+                id: bar
+                Layout.fillWidth: true
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+                implicitHeight: 34
+
+                // The buttons in order: every shop, then the settings.
+                readonly property int count: backend.stores.length + 1
+                readonly property int shops: backend.stores.length
+                property int current: 0
+                // The shop that had the keys last, where Tab comes back to.
+                property int lastShop: 0
+                onCurrentChanged: if (current < shops) lastShop = current
+                function activate() {
+                    if (current < backend.stores.length) backend.openStore(backend.stores[current].id)
+                    else win.openSettings()
+                }
+                Keys.onLeftPressed: current = Math.max(0, current - 1)
+                Keys.onRightPressed: current = Math.min(count - 1, current + 1)
+                Keys.onReturnPressed: activate()
+                Keys.onEnterPressed: activate()
+                Keys.onSpacePressed: activate()
+                Keys.onUpPressed: win.goToLastRow()
+                Keys.onDownPressed: win.goToSearch()
+                // Tab: shops, then settings, then search. Shift+Tab: back the same way.
+                function forward() { if (current < shops) win.goToSettings(); else win.goToSearch() }
+                function backward() {
+                    if (current >= shops && shops > 0) current = Math.min(lastShop, shops - 1)
+                    else win.goToLastRow()
+                }
+                Keys.onTabPressed: (event) => { if (event.modifiers & Qt.ShiftModifier) backward(); else forward() }
+                Keys.onBacktabPressed: backward()
+                onCountChanged: current = Math.min(current, count - 1)
+
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 6
+
+                    Repeater {
+                        model: backend.stores
+                        delegate: ToolButton {
+                            id: storeButton
+                            required property var modelData
+                            required property int index
+                            // The bar holds the keyboard focus, not the button, so a
+                            // click never takes the keys away from the games.
+                            focusPolicy: Qt.NoFocus
+                            implicitWidth: 34
+                            implicitHeight: 34
+                            padding: 0
+                            // The glyph's left edge lines up with the cards' edge, not the
+                            // edge of the button around it.
+                            Layout.leftMargin: index === 0 ? -8 : 0
+                            // In order of preference: a brand glyph from the Nerd Font, which
+                            // takes the theme's text color like Omarchy's own icons; the
+                            // icon theme's picture; the shop's first letter.
+                            readonly property bool hasGlyph: modelData.glyph !== ""
+                            text: hasGlyph ? modelData.glyph : modelData.name.charAt(0)
+                            font.family: hasGlyph ? backend.glyphFont : win.font.family
+                            font.pixelSize: hasGlyph ? 18 : 14
+                            icon.name: hasGlyph ? "" : modelData.icon
+                            icon.width: 22
+                            icon.height: 22
+                            // Keep the icon's own colors; the Material style would tint it.
+                            icon.color: "transparent"
+                            display: (hasGlyph || !modelData.icon) ? AbstractButton.TextOnly : AbstractButton.IconOnly
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 400
+                            ToolTip.text: qsTr("Open %1").arg(modelData.name)
+                            onClicked: backend.openStore(modelData.id)
+                            FocusMark { active: bar.activeFocus && bar.current === storeButton.index }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 4
+                        text: backend.status ? backend.status : qsTr("Type to search, Enter to play, Esc to close, F1 for help")
+                        color: theme.subtle
+                        elide: Text.ElideRight
+                    }
+
+                    ToolButton {
+                        id: settingsButton
+                        focusPolicy: Qt.NoFocus
+                        implicitWidth: 34
+                        implicitHeight: 34
+                        padding: 0
+                        // The glyph's right edge lines up with the last card's edge.
+                        Layout.rightMargin: -8
+                        // Omarchy's own settings icon, the one its menu uses for Setup.
+                        text: backend.glyphFont ? "\uE615" : "\u2699"
+                        font.family: backend.glyphFont ? backend.glyphFont : win.font.family
+                        font.pixelSize: 18
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: qsTr("Settings (Ctrl+,)")
+                        onClicked: win.openSettings()
+                        FocusMark { active: bar.activeFocus && bar.current === backend.stores.length }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: win.helpVisible
+        color: Qt.alpha(theme.background, 0.85)
+
+        MouseArea { anchors.fill: parent; onClicked: win.helpVisible = false }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 32, 540)
+            height: help.implicitHeight + 40
+            radius: theme.radius
+            color: theme.surface
+            border.color: theme.accent
+            border.width: 1
+
+            ColumnLayout {
+                id: help
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 20 }
+                spacing: 8
+
+                Label { text: qsTr("Shortcuts"); font.bold: true; font.pixelSize: 16 }
+                Repeater {
+                    model: [
+                        [qsTr("Type"), qsTr("Search")],
+                        [qsTr("Down, Tab"), qsTr("From search to the games")],
+                        [qsTr("Up"), qsTr("From the first row to search")],
+                        [qsTr("Tab"), qsTr("Next area: games, shops, settings, search")],
+                        [qsTr("Arrows"), qsTr("Move between games")],
+                        [qsTr("Enter"), qsTr("Play the selected game")],
+                        [qsTr("Escape"), qsTr("Clear search, then quit")],
+                        [qsTr("Ctrl+,"), qsTr("Settings")],
+                        [qsTr("F5"), qsTr("Rescan games")],
+                        [qsTr("F1"), qsTr("Show or hide this help")],
+                        [qsTr("Ctrl+Q"), qsTr("Quit")]
+                    ]
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Label { text: modelData[0]; Layout.preferredWidth: 130; color: theme.accent }
+                        Label { text: modelData[1]; Layout.fillWidth: true; elide: Text.ElideRight }
+                    }
+                }
+            }
+        }
+    }
+
+    Component.onCompleted: grid.forceActiveFocus()
+}

@@ -1,0 +1,53 @@
+import QtQuick
+
+// The window exists only while it is wanted. While a Battle.net game runs, the
+// app has nothing to show for hours, so the window is destroyed (freeing its
+// graphics memory) and made again when it is needed.
+QtObject {
+    id: app
+
+    property var window: null
+
+    function open() {
+        if (window) {
+            window.bringBack()
+            return
+        }
+        const started = Date.now()
+        window = windowComponent.createObject(null)
+        window.leaveRequested.connect(app.close)
+        theme.active = true
+        backend.note("window created in " + (Date.now() - started) + " ms")
+    }
+
+    function close() {
+        if (!window)
+            return
+        window.destroy()
+        window = null
+        theme.active = false
+        gc()
+        backend.trimMemory()
+        backend.note("window destroyed to free memory")
+    }
+
+    property Component windowComponent: Component { GamesWindow {} }
+
+    property Connections events: Connections {
+        target: backend
+        // Steam games need nothing more from us; a Battle.net game does, so
+        // the window goes away, and the app quits once the game is over.
+        function onLaunched(supervised) { if (supervised) app.close(); else Qt.quit() }
+        function onSessionEnded(ok) {
+            // A Battle.net kept ready for the next game needs this process to
+            // stop it when the time is up, so the app waits there without a window.
+            if (ok) { if (!backend.keeping()) Qt.quit(); return }
+            app.open()
+        }
+        function onKeepEnded() { if (!app.window) Qt.quit() }
+        // A second copy of the app asked for the window.
+        function onShowRequested() { app.open() }
+    }
+
+    Component.onCompleted: open()
+}

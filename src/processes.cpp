@@ -1,0 +1,56 @@
+#include "processes.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+
+#include "logging.h"
+
+namespace Processes {
+namespace {
+
+// Calls visit with the command line of every readable process other than this
+// one (arguments separated by NUL), until it returns true.
+template <typename Visit>
+void forEachCommandLine(Visit visit) {
+    const qint64 self = QCoreApplication::applicationPid();
+    const QDir proc("/proc");
+    for (const QString &entry : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        bool isPid = false;
+        const qint64 pid = entry.toLongLong(&isPid);
+        if (!isPid || pid == self)
+            continue;
+        QFile cmdline("/proc/" + entry + "/cmdline");
+        if (!cmdline.open(QIODevice::ReadOnly))
+            continue;
+        if (visit(cmdline.readAll()))
+            return;
+    }
+}
+
+}
+
+bool commandLineContains(const QString &text) {
+    Log::Timer timer("look for " + text + " in /proc", 20);
+    const QByteArray needle = text.toUtf8();
+    bool found = false;
+    forEachCommandLine([&](QByteArray command) {
+        command.replace('\0', ' ');
+        found = command.contains(needle);
+        return found;
+    });
+    return found;
+}
+
+int countByProgram(const QString &pathSuffix) {
+    const QByteArray suffix = pathSuffix.toUtf8();
+    int count = 0;
+    forEachCommandLine([&](const QByteArray &command) {
+        const QByteArray program = command.left(command.indexOf('\0'));
+        count += program.endsWith(suffix);
+        return false;
+    });
+    return count;
+}
+
+}

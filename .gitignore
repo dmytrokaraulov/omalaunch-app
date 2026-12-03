@@ -1,0 +1,8 @@
+/build/
+/pkgbuild/pkg/
+/pkgbuild/src/
+*.pkg.tar.*
+# old output of a build run inside tests/
+/tests/*
+!/tests/omalaunch_tests.cpp
+!/tests/omalaunch_tests.pro

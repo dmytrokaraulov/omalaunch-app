@@ -1,0 +1,397 @@
+#include "backend.h"
+
+#include <malloc.h>
+
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QFont>
+#include <QFontDatabase>
+#include <QFontMetricsF>
+#include <QGuiApplication>
+#include <QIcon>
+#include <QProcess>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QTimer>
+
+#include "battlenetart.h"
+#include "configeditor.h"
+#include "logging.h"
+#include "osd.h"
+#include "processes.h"
+
+#include "steamscanner.h"
+
+Backend::Backend(const QString &home, QObject *parent)
+    : QObject(parent),
+      m_home(home.isEmpty() ? QDir::homePath() : home),
+      m_steamRoot(m_home + "/.local/share/Steam"),
+      m_configPath(m_home + "/.config/omalaunch/games.toml"),
+      m_history(m_home + "/.local/state/omalaunch/last-played.json"),
+      m_covers(m_home + "/.cache/omalaunch/covers") {
+    // Art that arrives from the network is added to the grid as it comes in.
+    connect(&m_covers, &CoverFetcher::ready, this, [this](const QString &id, const QString &cover) {
+        for (auto &game : m_games)
+            if (game.id == id)
+                game.cover = cover;
+        m_model.setCover(id, cover);
+    });
+    connect(&m_model, &QAbstractItemModel::modelReset, this, &Backend::countChanged);
+    connect(&m_battlenet, &BattleNetSession::status, this, &Backend::setStatus);
+    connect(&m_battlenet, &BattleNetSession::finished, this, &Backend::sessionEnded);
+    connect(&m_battlenet, &BattleNetSession::keepEnded, this, &Backend::keepEnded);
+    // The window is gone while a Battle.net game starts, so Omarchy's "launching"
+    // pill says what is going on; it changes in place and closes once the game is
+    // up. Without Omarchy's shell an ordinary notification does the same job.
+    connect(&m_battlenet, &BattleNetSession::progress, this, [this](const QString &text) {
+        if (Osd::available())
+            Osd::show(text);
+        else
+            m_notifier.show(m_launching, text);
+    });
+    connect(&m_battlenet, &BattleNetSession::playing, this, [this] { closeProgress(); });
+    connect(&m_battlenet, &BattleNetSession::updating, this, [this] { closeProgress(); });
+    connect(&m_battlenet, &BattleNetSession::finished, this, [this](bool ok) {
+        closeProgress();
+        // A problem has to stay readable, which the pill cannot do, and the
+        // person may be looking at the game when the window comes back.
+        if (!ok && !m_launching.isEmpty())
+            m_notifier.show(m_launching, m_status, Notifier::Critical, 0);
+        m_launching.clear();
+    });
+    reload();
+    // Clean up after an earlier run that was killed while a game was running.
+    m_battlenet.recover();
+    if (m_battlenet.busy())
+        QTimer::singleShot(0, this, [this] { emit launched(true); });
+}
+
+void Backend::setStatus(const QString &text) {
+    if (text == m_status)
+        return;
+    qCInfo(lcApp) << "status:" << text;
+    m_status = text;
+    emit statusChanged();
+}
+
+void Backend::setFilter(const QString &text) {
+    if (text == m_filter)
+        return;
+    qCDebug(lcApp) << "search:" << text << "->" << "(filtering)";
+    m_filter = text;
+    m_model.setFilter(text);
+    emit filterChanged();
+}
+
+void Backend::Show() {
+    qCInfo(lcApp) << "another start asked this window to show";
+    emit showRequested();
+}
+
+void Backend::frameShown() {
+    qCInfo(lcPerf) << "window drew its first frame," << Log::uptimeMs() << "ms after the app started";
+}
+
+void Backend::trimMemory() {
+    const double before = Log::residentMegabytes();
+    malloc_trim(0);
+    qCInfo(lcPerf).noquote() << "memory trimmed: rss" << QString::number(before, 'f', 1) << "->"
+                             << QString::number(Log::residentMegabytes(), 'f', 1) << "MB";
+}
+
+Backend::~Backend() {
+    if (!m_launching.isEmpty())
+        closeProgress();
+}
+
+void Backend::closeProgress() {
+    if (Osd::available())
+        Osd::close();
+    else
+        m_notifier.dismiss();
+}
+
+namespace {
+
+// What the buttons draw, by Nerd Fonts code point: Omarchy's Setup icon (the one
+// its menu uses), and the Steam and Battle.net brand glyphs.
+constexpr char32_t SettingsGlyph = 0xE615;
+constexpr char32_t SteamGlyph = 0xF1B6;
+constexpr char32_t BattleNetGlyph = 0xEF94;
+
+// A Nerd Font that has all the glyphs above. Omarchy depends on JetBrainsMono
+// Nerd Font, so that is tried first; the system monospace font is not used
+// because `omarchy font set` can make it any font at all. Empty when none has them.
+QString findGlyphFont() {
+    if (!qobject_cast<QGuiApplication *>(QCoreApplication::instance()))
+        return {};
+    QStringList candidates{"JetBrainsMono Nerd Font"};
+    for (const QString &family : QFontDatabase::families())
+        if (family.contains("Nerd Font") && !candidates.contains(family))
+            candidates << family;
+    for (const QString &family : std::as_const(candidates)) {
+        if (!QFontDatabase::hasFamily(family))
+            continue;
+        const QFontMetricsF metrics{QFont(family)};
+        if (metrics.inFontUcs4(SettingsGlyph) && metrics.inFontUcs4(SteamGlyph) && metrics.inFontUcs4(BattleNetGlyph))
+            return family;
+    }
+    return {};
+}
+
+}
+
+// The shops that are installed here: Steam when its program is, Battle.net when
+// the client set in games.toml exists. The icons come from the icon theme
+// (Omarchy ships both); a shop without one is drawn with its first letter.
+void Backend::updateStores() {
+    const bool gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance()) != nullptr;
+    auto icon = [gui](const QString &name) { return gui && QIcon::hasThemeIcon(name) ? name : QString(); };
+    if (m_glyphFont.isEmpty() && gui) {
+        m_glyphFont = findGlyphFont();
+        qCInfo(lcApp) << "glyph font:" << (m_glyphFont.isEmpty() ? "none; using theme icons and letters" : m_glyphFont);
+    }
+    auto glyph = [this](char32_t codePoint) { return m_glyphFont.isEmpty() ? QString() : QString::fromUcs4(&codePoint, 1); };
+    QVariantList stores;
+    if (!QStandardPaths::findExecutable("steam").isEmpty())
+        stores.append(QVariantMap{{"id", "steam"}, {"name", "Steam"}, {"glyph", glyph(SteamGlyph)}, {"icon", icon("steam")}});
+    if (!m_battlenetSettings.exe.isEmpty() && QFileInfo::exists(m_battlenetSettings.exe))
+        stores.append(QVariantMap{{"id", "battlenet"}, {"name", "Battle.net"}, {"glyph", glyph(BattleNetGlyph)}, {"icon", icon("battle-net")}});
+    if (stores == m_stores)
+        return;
+    m_stores = stores;
+    emit storesChanged();
+}
+
+void Backend::openStore(const QString &id) {
+    qCInfo(lcApp) << "open store:" << id;
+    if (id == "steam") {
+        // A running Steam gets its main window shown; a second client would break
+        // the Proton helper service, so one is never started next to it.
+        const QStringList arguments = Processes::countByProgram("/ubuntu12_32/steam") > 0
+            ? QStringList{"-ifrunning", "steam://open/main"} : QStringList{};
+        if (QProcess::startDetached("steam", arguments))
+            emit launched(false);
+        else
+            setStatus(tr("Could not start Steam"));
+    } else if (id == "battlenet") {
+        if (m_battlenet.openClient())
+            emit launched(false);
+    } else {
+        setStatus(tr("Unknown store: %1").arg(id));
+    }
+}
+
+QVariantMap Backend::settings() const {
+    return {
+        {"exe", m_battlenetSettings.exe},
+        {"prefix", m_battlenetSettings.prefix},
+        {"keepMinutes", m_battlenetSettings.keepMinutes},
+        {"onlineCovers", m_onlineCovers},
+        {"exeFound", !m_battlenetSettings.exe.isEmpty() && QFileInfo::exists(m_battlenetSettings.exe)},
+        {"prefixFound", !m_battlenetSettings.prefix.isEmpty() && QFileInfo::exists(m_battlenetSettings.prefix + "/pfx")},
+        {"configPath", m_configPath},
+    };
+}
+
+bool Backend::setSetting(const QString &key, const QVariant &value) {
+    QString section, name, raw;
+    if (key == "battlenet.exe" || key == "battlenet.prefix") {
+        const QString text = value.toString().trimmed();
+        if (!ConfigEditor::quotable(text))
+            return false;
+        section = "battlenet";
+        name = key.mid(QString("battlenet.").size());
+        raw = ConfigEditor::quote(text);
+    } else if (key == "battlenet.keep_running") {
+        section = "battlenet";
+        name = "keep_running";
+        raw = QString::number(qBound(0, value.toInt(), 240));
+    } else if (key == "covers.online") {
+        section = "covers";
+        name = "online";
+        raw = value.toBool() ? "true" : "false";
+    } else {
+        qCWarning(lcApp) << "setting refused, unknown key:" << key;
+        return false;
+    }
+
+    QString text;
+    if (QFile file(m_configPath); file.open(QIODevice::ReadOnly | QIODevice::Text))
+        text = QString::fromUtf8(file.readAll());
+    const QString changed = ConfigEditor::setValue(text, section, name, raw);
+    if (changed == text)
+        return true;
+
+    // The person's own file: keep a copy of it as it was, once.
+    if (QFileInfo::exists(m_configPath) && !QFileInfo::exists(m_configPath + ".bak"))
+        QFile::copy(m_configPath, m_configPath + ".bak");
+    QDir().mkpath(QFileInfo(m_configPath).absolutePath());
+    QSaveFile out(m_configPath);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        qCWarning(lcApp) << "setting not saved, cannot write" << m_configPath << out.errorString();
+        return false;
+    }
+    out.write(changed.toUtf8());
+    if (!out.commit()) {
+        qCWarning(lcApp) << "setting not saved:" << out.errorString();
+        return false;
+    }
+    qCInfo(lcApp) << "setting saved:" << section << name << "=" << raw;
+    reload();
+    emit settingsChanged();
+    return true;
+}
+
+void Backend::note(const QString &text) {
+    qCInfo(lcApp).noquote() << "ui:" << text;
+}
+
+void Backend::reload() {
+    Log::Timer total("reload everything", 300);
+    QList<Game> games;
+    {
+        Log::Timer timer("scan steam");
+        games = SteamScanner::scan(m_steamRoot);
+        qCInfo(lcScan) << "steam:" << games.size() << "installed games in" << timer.elapsed() << "ms, root" << m_steamRoot;
+    }
+
+    // Games Omalaunch cannot find by itself come from the user's games.toml.
+    const GamesConfig config = loadGamesConfig(m_configPath, m_home);
+    qCInfo(lcScan) << "config" << m_configPath << (QFileInfo::exists(m_configPath) ? "read:" : "missing:")
+                   << config.games.size() << "extra games, battle.net exe"
+                   << (config.battlenet.exe.isEmpty() ? "not set" : config.battlenet.exe)
+                   << "| online covers" << config.onlineCovers;
+    m_battlenetSettings = config.battlenet;
+    m_onlineCovers = config.onlineCovers;
+    // Battle.net games without a cover of their own get Blizzard's key art
+    // from the client's cache.
+    auto configured = config.games;
+    for (auto &game : configured)
+        if (game.store == "battlenet" && game.cover.isEmpty()) {
+            Log::Timer timer("battle.net art for " + game.name);
+            game.cover = BattleNetArt::findCover(m_battlenetSettings.prefix, game.product,
+                                                  m_home + "/.cache/omalaunch/covers");
+            qCInfo(lcCovers) << game.name << "battle.net art:" << (game.cover.isEmpty() ? "none in client cache" : game.cover);
+        }
+    games += configured;
+
+    // Defaults come from Steam's folders, where Proton and its runtime live.
+    const QString common = m_steamRoot + "/steamapps/common";
+    BattleNetSession::Settings settings{m_battlenetSettings.exe, m_battlenetSettings.prefix,
+                                        m_battlenetSettings.proton, m_battlenetSettings.runtime, m_steamRoot,
+                                        m_home + "/.local/state/omalaunch"};
+    if (settings.proton.isEmpty())
+        settings.proton = common + "/Proton - Experimental";
+    if (settings.runtime.isEmpty())
+        settings.runtime = common + "/SteamLinuxRuntime_4/_v2-entry-point";
+    settings.keepMinutes = m_battlenetSettings.keepMinutes;
+    m_battlenet.configure(settings);
+
+    updateStores();
+
+    // Last resort for a game with no art on this machine: download it. The
+    // cover, when it arrives, replaces the letter tile.
+    m_covers.setEnabled(config.onlineCovers && !qEnvironmentVariableIsSet("OMALAUNCH_OFFLINE"));
+    for (auto &game : games) {
+        if (!game.cover.isEmpty())
+            continue;
+        game.cover = m_covers.cached(game.id);
+        if (game.cover.isEmpty())
+            m_covers.request(game.id, game.name, game.steamAppId);
+    }
+
+    int missing = 0;
+    for (const auto &game : std::as_const(games))
+        missing += game.cover.isEmpty();
+    qCInfo(lcApp) << "games:" << games.size() << "| without a cover yet:" << missing;
+
+    m_games = games;
+    publish();
+}
+
+void Backend::publish() {
+    // A game launched from here counts as played right away, and Battle.net
+    // games, which Steam knows nothing about, are ordered the same way.
+    Log::Timer timer("publish model");
+    auto games = m_games;
+    for (auto &game : games)
+        game.lastPlayed = qMax(game.lastPlayed, m_history.time(game.id));
+    m_model.setGames(games);
+}
+
+QByteArray Backend::listJson() const {
+    QJsonArray games;
+    for (int row = 0; row < m_model.rowCount(); ++row) {
+        const Game &game = *m_model.at(row);
+        games.append(QJsonObject{{"id", game.id},
+                                 {"name", game.name},
+                                 {"store", game.store},
+                                 {"cover", game.cover},
+                                 {"lastPlayed", game.lastPlayed}});
+    }
+    return QJsonDocument(games).toJson(QJsonDocument::Compact);
+}
+
+bool Backend::launchById(const QString &id) {
+    for (int row = 0; row < m_model.rowCount(); ++row)
+        if (m_model.at(row)->id == id) {
+            launch(row);
+            return true;
+        }
+    qCWarning(lcApp) << "no game with id" << id;
+    return false;
+}
+
+void Backend::launch(int row) {
+    if (!m_model.at(row))
+        return;
+    // A copy: the model is rebuilt below, which would leave a pointer dangling.
+    const Game launching = *m_model.at(row);
+    const Game *game = &launching;
+    qCInfo(lcApp) << "launch requested:" << game->name << "(" << game->id << ") row" << row << "| store" << game->store;
+
+    if (game->store == "steam") {
+        // Steam picks the Proton version and starts the game itself.
+        // Never start a second Steam: two clients fight over the Proton helper
+        // service and then no game can start (seen in Steam's own log).
+        const int clients = Processes::countByProgram("/ubuntu12_32/steam");
+        const QStringList arguments = SteamScanner::launchArguments(game->steamAppId, clients);
+        if (clients > 1)
+            qCWarning(lcApp) << clients << "Steam clients are running; close them all and start one";
+        const bool started = QProcess::startDetached("steam", arguments);
+        qCInfo(lcApp) << "steam clients running:" << clients << "| steam" << arguments
+                      << (started ? "started" : "FAILED to start");
+        if (started) {
+            setStatus(tr("Starting %1…").arg(game->name));
+            if (Osd::available())
+                Osd::show(tr("Starting…"), 4000);
+            else
+                Notifier::flash(game->name, tr("Starting…"));
+            m_history.record(game->id);
+            publish();
+            emit launched(false);
+        } else {
+            setStatus(tr("Could not start Steam"));
+        }
+    } else if (game->store == "battlenet") {
+        if (m_battlenet.busy()) {
+            setStatus(tr("Battle.net is busy, wait for the current game"));
+        } else {
+            m_launching = game->name;
+            if (m_battlenet.launch(game->name, game->product, game->process)) {
+                qCInfo(lcApp) << "battle.net launch of" << game->product << "accepted";
+                m_history.record(game->id);
+                publish();
+                emit launched(true);
+            } else {
+                m_launching.clear();
+            }
+        }
+    } else {
+        setStatus(tr("Unknown store: %1").arg(game->store));
+    }
+}
