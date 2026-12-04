@@ -68,12 +68,20 @@ just brings the running window back.
 
 ## Install
 
+For Arch Linux and Omarchy. Get the source (the repository's Code button shows its
+address), then in its folder:
+
 ```sh
+sudo pacman -S --needed base-devel git   # what makepkg needs
 bin/install     # builds, tests and packages with makepkg, then installs (asks for sudo)
 ```
 
 Needs `qt6-base qt6-declarative qt6-wayland qt6-imageformats steam` (the package pulls
-them in). `hyprland` is optional: it hides Battle.net while a game runs.
+them in). Steam comes from the `multilib` repository, which has to be enabled (it is
+on Omarchy). `hyprland` is optional: it hides Battle.net while a game runs.
+`heroic-games-launcher-bin` is optional too, for Epic games.
+
+To update later: `git pull`, then `bin/install` again.
 
 
 ## Epic games through Heroic
