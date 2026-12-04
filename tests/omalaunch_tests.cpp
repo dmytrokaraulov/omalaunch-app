@@ -15,6 +15,8 @@
 #include "gamemodel.h"
 #include "battlenet.h"
 #include "gamesconfig.h"
+#include "heroic.h"
+#include "launchwatch.h"
 #include "notifier.h"
 #include "osd.h"
 #include "playhistory.h"
@@ -473,6 +475,98 @@ private slots:
         // Nothing to clean up, so the leftover note goes and nothing starts.
         QVERIFY(!QFileInfo::exists(dir.path() + "/session.json"));
         QVERIFY(!session.busy());
+    }
+
+    void heroicListsInstalledEpicGamesWithSavedCovers()
+    {
+        QTemporaryDir dir;
+        const QString config = dir.path() + "/heroic", folder = dir.path() + "/Game";
+        QDir().mkpath(config + "/legendaryConfig/legendary");
+        QDir().mkpath(config + "/store_cache");
+        QDir().mkpath(config + "/images-cache");
+        QDir().mkpath(folder);
+        auto entry = [&](const QString &title, const QString &path, bool dlc) {
+            return QJsonObject{{"title", title}, {"executable", "Bin\\Win64/Game.exe"},
+                               {"install_path", path}, {"is_dlc", dlc}};
+        };
+        write(config + "/legendaryConfig/legendary/installed.json",
+              QJsonDocument(QJsonObject{{"abc", entry("Space Game", folder, false)},
+                                        {"dlc", entry("Extra", folder, true)},
+                                        {"gone", entry("Moved", dir.path() + "/nowhere", false)},
+                                        {"bad", QJsonObject{{"install_path", folder}}}})
+                  .toJson());
+        const QString address = "https://example.invalid/tall.jpg";
+        write(config + "/store_cache/legendary_library.json",
+              QJsonDocument(QJsonObject{{"library", QJsonArray{QJsonObject{{"app_name", "abc"}, {"art_square", address}}}}})
+                  .toJson());
+        const QString saved = config + "/images-cache/"
+            + QCryptographicHash::hash((address + "?h=400&resize=1&w=300").toUtf8(), QCryptographicHash::Sha256).toHex();
+        write(saved, "picture");
+
+        const auto games = Heroic::scan(config);
+        QCOMPARE(games.size(), 1);
+        QCOMPARE(games.first().id, QString("heroic:abc"));
+        QCOMPARE(games.first().name, QString("Space Game"));
+        QCOMPARE(games.first().appName, QString("abc"));
+        QCOMPARE(games.first().process, QString("Game.exe"));
+        QCOMPARE(games.first().cover, saved);
+
+        // A damaged file lists nothing instead of failing.
+        write(config + "/legendaryConfig/legendary/installed.json", "{oops");
+        QVERIFY(Heroic::scan(config).isEmpty());
+    }
+
+    void heroicNeedsBothItsProgramAndItsSettings()
+    {
+        QTemporaryDir home;
+        const QString bin = home.path() + "/bin";
+        QDir().mkpath(bin);
+        QVERIFY(!Heroic::locate(home.path(), {bin}).found());
+        QDir().mkpath(home.path() + "/.var/app/com.heroicgameslauncher.hgl/config/heroic");
+        write(bin + "/flatpak", "");
+        QFile::setPermissions(bin + "/flatpak", QFile::ReadOwner | QFile::ExeOwner);
+        QCOMPARE(Heroic::locate(home.path(), {bin}).arguments, QStringList({"run", "com.heroicgameslauncher.hgl"}));
+        // The packaged Heroic wins when it is there too.
+        QDir().mkpath(home.path() + "/.config/heroic");
+        write(bin + "/heroic", "");
+        QFile::setPermissions(bin + "/heroic", QFile::ReadOwner | QFile::ExeOwner);
+        QCOMPARE(Heroic::locate(home.path(), {bin}).program, bin + "/heroic");
+        QVERIFY(Heroic::locate(home.path(), {bin}).arguments.isEmpty());
+    }
+
+    void heroicIsAskedToLaunchWithoutItsWindow()
+    {
+        QCOMPARE(Heroic::launchArguments("a b&c"),
+                 QStringList({"--no-gui", "heroic://launch?appName=a%20b%26c&runner=legendary&gui=false"}));
+        QVERIFY(!parseGamesConfig("[heroic]\nenabled = false\n", "/home/me").heroic);
+        QVERIFY(parseGamesConfig("", "/home/me").heroic);
+    }
+
+    void launchWatchTellsAStartFromATimeout()
+    {
+        const QString name = "Omalaunch-" + QUuid::createUuid().toString(QUuid::Id128) + ".exe";
+        LaunchWatch watch;
+        QSignalSpy started(&watch, &LaunchWatch::started), timedOut(&watch, &LaunchWatch::timedOut);
+
+        // A launcher that only mentions the game's path is not the game.
+        QProcess launcher;
+        launcher.start("sh", {"-c", "sleep 5; true", "C:\\Games\\" + name});
+        QVERIFY(launcher.waitForStarted());
+        watch.start("Game", name, 600);
+        QTRY_COMPARE(timedOut.count(), 1);
+        QCOMPARE(started.count(), 0);
+
+        // A Windows game under Proton shows its Windows path as the program.
+        QProcess game;
+        game.start("bash", {"-c", "exec -a \"$0\" sleep 5", "Z:\\games\\" + name.toUpper()});
+        QVERIFY(game.waitForStarted());
+        watch.start("Game", name, 5000);
+        QTRY_COMPARE(started.count(), 1);
+        QVERIFY(!watch.busy());
+        launcher.kill();
+        game.kill();
+        launcher.waitForFinished();
+        game.waitForFinished();
     }
 
     void configReadsBattleNetAndGames()

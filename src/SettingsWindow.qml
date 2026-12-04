@@ -47,6 +47,52 @@ ApplicationWindow {
         return minutes === 0 ? qsTr("Off") : minutes === 60 ? qsTr("1 hour") : qsTr("%1 min").arg(minutes)
     }
 
+    // Drawn here, not a Material Switch: that one shows its focus circle in the
+    // corner of the window instead of on itself. Space, Enter, Left and Right
+    // change it; it looks focused the way the other controls do.
+    component SwitchRow: FocusScope {
+        id: row
+        property bool on: false
+        property string text
+        signal chosen(bool value)
+        Layout.fillWidth: true
+        implicitHeight: 40
+        activeFocusOnTab: true
+        Keys.onSpacePressed: chosen(!on)
+        Keys.onReturnPressed: chosen(!on)
+        Keys.onLeftPressed: chosen(false)
+        Keys.onRightPressed: chosen(true)
+
+        Rectangle {
+            anchors.fill: parent
+            radius: theme.radius
+            color: Qt.alpha(theme.foreground, row.activeFocus ? 0.10 : 0.06)
+            border.width: row.activeFocus ? 1 : 0
+            border.color: theme.accent
+        }
+        RowLayout {
+            anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+            spacing: 12
+            Rectangle {
+                implicitWidth: 38
+                implicitHeight: 20
+                radius: height / 2
+                color: row.on ? theme.accent : Qt.alpha(theme.foreground, 0.25)
+                Rectangle {
+                    width: 14; height: 14; radius: 7
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: row.on ? parent.width - width - 3 : 3
+                    color: row.on ? theme.background : theme.foreground
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: row.text
+            }
+        }
+        TapHandler { onTapped: { row.forceActiveFocus(); row.chosen(!row.on) } }
+    }
+
     ColumnLayout {
         id: content
         // Escape closes the window from whichever field has the keys: it is not a
@@ -171,54 +217,36 @@ ApplicationWindow {
 
         // ---- Covers
         Label { text: qsTr("Cover art"); color: theme.accent; Layout.topMargin: 12 }
-        // Drawn here, not a Material Switch: that one shows its focus circle in the
-        // corner of the window instead of on itself. Space, Enter, Left and Right
-        // change it; it looks focused the way the other controls do.
-        FocusScope {
+        SwitchRow {
             id: coversRow
             objectName: "coversRow"
-            Layout.fillWidth: true
-            implicitHeight: 40
-            activeFocusOnTab: true
-            KeyNavigation.tab: closeButton
-            KeyNavigation.down: closeButton
+            KeyNavigation.tab: heroicRow
+            KeyNavigation.down: heroicRow
             KeyNavigation.backtab: keepRow
             KeyNavigation.up: keepRow
-            readonly property bool on: win.values.onlineCovers
-            function set(value) { backend.setSetting("covers.online", value) }
-            Keys.onSpacePressed: set(!on)
-            Keys.onReturnPressed: set(!on)
-            Keys.onLeftPressed: set(false)
-            Keys.onRightPressed: set(true)
+            text: qsTr("Download covers that are missing")
+            on: win.values.onlineCovers
+            onChosen: (value) => backend.setSetting("covers.online", value)
+        }
 
-            Rectangle {
-                anchors.fill: parent
-                radius: theme.radius
-                color: Qt.alpha(theme.foreground, coversRow.activeFocus ? 0.10 : 0.06)
-                border.width: coversRow.activeFocus ? 1 : 0
-                border.color: theme.accent
-            }
-            RowLayout {
-                anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
-                spacing: 12
-                Rectangle {
-                    implicitWidth: 38
-                    implicitHeight: 20
-                    radius: height / 2
-                    color: coversRow.on ? theme.accent : Qt.alpha(theme.foreground, 0.25)
-                    Rectangle {
-                        width: 14; height: 14; radius: 7
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: coversRow.on ? parent.width - width - 3 : 3
-                        color: coversRow.on ? theme.background : theme.foreground
-                    }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Download covers that are missing")
-                }
-            }
-            TapHandler { onTapped: { coversRow.forceActiveFocus(); coversRow.set(!coversRow.on) } }
+        // ---- Heroic
+        Label { text: qsTr("Heroic (Epic games)"); color: theme.accent; Layout.topMargin: 12 }
+        SwitchRow {
+            id: heroicRow
+            objectName: "heroicRow"
+            KeyNavigation.tab: closeButton
+            KeyNavigation.down: closeButton
+            KeyNavigation.backtab: coversRow
+            KeyNavigation.up: coversRow
+            text: qsTr("Show Epic games installed in Heroic")
+            on: win.values.heroicEnabled
+            onChosen: (value) => backend.setSetting("heroic.enabled", value)
+        }
+        Label {
+            visible: !win.values.heroicFound
+            text: qsTr("Heroic was not found on this computer")
+            color: theme.subtle
+            font.pixelSize: 12
         }
 
         // ---- Footer
@@ -246,8 +274,8 @@ ApplicationWindow {
                 activeFocusOnTab: true
                 KeyNavigation.tab: exeField
                 KeyNavigation.down: exeField
-                KeyNavigation.backtab: coversRow
-                KeyNavigation.up: coversRow
+                KeyNavigation.backtab: heroicRow
+                KeyNavigation.up: heroicRow
                 Keys.onReturnPressed: win.close()
                 Keys.onSpacePressed: win.close()
                 Rectangle {

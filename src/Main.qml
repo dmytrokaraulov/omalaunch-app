@@ -35,16 +35,17 @@ QtObject {
 
     property Connections events: Connections {
         target: backend
-        // Steam games need nothing more from us; a Battle.net game does, so
-        // the window goes away, and the app quits once the game is over.
+        // Steam games need nothing more from us; a Battle.net or Heroic game
+        // does, so the window goes away until there is nothing left to do.
         function onLaunched(supervised) { if (supervised) app.close(); else Qt.quit() }
         function onSessionEnded(ok) {
             // A Battle.net kept ready for the next game needs this process to
             // stop it when the time is up, so the app waits there without a window.
-            if (ok) { if (!backend.keeping()) Qt.quit(); return }
+            if (ok) { if (!backend.supervising()) Qt.quit(); return }
             app.open()
         }
-        function onKeepEnded() { if (!app.window) Qt.quit() }
+        function onKeepEnded() { if (!app.window && !backend.supervising()) Qt.quit() }
+        function onHandedOver() { if (!backend.supervising()) Qt.quit() }
         // A second copy of the app asked for the window.
         function onShowRequested() { app.open() }
     }

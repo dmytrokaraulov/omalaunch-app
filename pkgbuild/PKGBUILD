@@ -1,11 +1,12 @@
 pkgname=omalaunch
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc='One grid for the games installed from Steam and Battle.net, launched with Proton'
 arch=('x86_64' 'aarch64')
 license=('MIT')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-imageformats' 'steam')
-optdepends=('hyprland: floats the window and hides the Battle.net window')
+optdepends=('hyprland: floats the window and hides the Battle.net window'
+            'heroic-games-launcher-bin: Epic games')
 makedepends=('gcc' 'make')
 options=('!debug')
 source=()

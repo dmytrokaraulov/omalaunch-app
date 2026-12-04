@@ -62,6 +62,20 @@ Backend::Backend(const QString &home, QObject *parent)
             m_notifier.show(m_launching, m_status, Notifier::Critical, 0);
         m_launching.clear();
     });
+    connect(&m_watch, &LaunchWatch::started, this, [this] {
+        closeProgress();
+        setStatus(tr("%1 is running").arg(m_watch.name()));
+        emit handedOver();
+    });
+    connect(&m_watch, &LaunchWatch::timedOut, this, [this] {
+        closeProgress();
+        // Heroic may be waiting for an answer, such as a sign-in or an update;
+        // starting it again brings its window up.
+        startHeroic({});
+        setStatus(tr("%1 did not start. Check Heroic's window.").arg(m_watch.name()));
+        m_notifier.show(m_watch.name(), m_status, Notifier::Critical, 0);
+        emit sessionEnded(false);
+    });
     reload();
     // Clean up after an earlier run that was killed while a game was running.
     m_battlenet.recover();
@@ -103,7 +117,7 @@ void Backend::trimMemory() {
 }
 
 Backend::~Backend() {
-    if (!m_launching.isEmpty())
+    if (!m_launching.isEmpty() || m_watch.busy())
         closeProgress();
 }
 
@@ -160,6 +174,8 @@ void Backend::updateStores() {
         stores.append(QVariantMap{{"id", "steam"}, {"name", "Steam"}, {"glyph", glyph(SteamGlyph)}, {"icon", icon("steam")}});
     if (!m_battlenetSettings.exe.isEmpty() && QFileInfo::exists(m_battlenetSettings.exe))
         stores.append(QVariantMap{{"id", "battlenet"}, {"name", "Battle.net"}, {"glyph", glyph(BattleNetGlyph)}, {"icon", icon("battle-net")}});
+    if (m_heroicEnabled && m_heroic.found())
+        stores.append(QVariantMap{{"id", "heroic"}, {"name", "Heroic"}, {"glyph", QString()}, {"icon", icon("heroic")}});
     if (stores == m_stores)
         return;
     m_stores = stores;
@@ -180,6 +196,11 @@ void Backend::openStore(const QString &id) {
     } else if (id == "battlenet") {
         if (m_battlenet.openClient())
             emit launched(false);
+    } else if (id == "heroic" && m_heroic.found()) {
+        if (startHeroic({}))
+            emit launched(false);
+        else
+            setStatus(tr("Could not start Heroic"));
     } else {
         setStatus(tr("Unknown store: %1").arg(id));
     }
@@ -193,6 +214,8 @@ QVariantMap Backend::settings() const {
         {"onlineCovers", m_onlineCovers},
         {"exeFound", !m_battlenetSettings.exe.isEmpty() && QFileInfo::exists(m_battlenetSettings.exe)},
         {"prefixFound", !m_battlenetSettings.prefix.isEmpty() && QFileInfo::exists(m_battlenetSettings.prefix + "/pfx")},
+        {"heroicEnabled", m_heroicEnabled},
+        {"heroicFound", m_heroic.found()},
         {"configPath", m_configPath},
     };
 }
@@ -210,6 +233,10 @@ bool Backend::setSetting(const QString &key, const QVariant &value) {
         section = "battlenet";
         name = "keep_running";
         raw = QString::number(qBound(0, value.toInt(), 240));
+    } else if (key == "heroic.enabled") {
+        section = "heroic";
+        name = "enabled";
+        raw = value.toBool() ? "true" : "false";
     } else if (key == "covers.online") {
         section = "covers";
         name = "online";
@@ -279,6 +306,20 @@ void Backend::reload() {
         }
     games += configured;
 
+    m_heroicEnabled = config.heroic;
+    m_heroic = Heroic::locate(m_home);
+    if (!m_heroicEnabled) {
+        qCInfo(lcScan) << "heroic: turned off in games.toml";
+    } else if (!m_heroic.found()) {
+        qCInfo(lcScan) << "heroic: not found";
+    } else {
+        Log::Timer timer("scan heroic");
+        const auto heroic = Heroic::scan(m_heroic.configDir);
+        qCInfo(lcScan).noquote() << "heroic:" << heroic.size() << "installed Epic games, program" << m_heroic.program
+                                 << "| settings" << m_heroic.configDir;
+        games += heroic;
+    }
+
     // Defaults come from Steam's folders, where Proton and its runtime live.
     const QString common = m_steamRoot + "/steamapps/common";
     BattleNetSession::Settings settings{m_battlenetSettings.exe, m_battlenetSettings.prefix,
@@ -301,7 +342,7 @@ void Backend::reload() {
             continue;
         game.cover = m_covers.cached(game.id);
         if (game.cover.isEmpty())
-            m_covers.request(game.id, game.name, game.steamAppId);
+            m_covers.request(game.id, game.name, game.steamAppId, game.coverUrl);
     }
 
     int missing = 0;
@@ -391,7 +432,41 @@ void Backend::launch(int row) {
                 m_launching.clear();
             }
         }
+    } else if (game->store == "heroic") {
+        launchHeroic(launching);
     } else {
         setStatus(tr("Unknown store: %1").arg(game->store));
     }
+}
+
+bool Backend::startHeroic(const QStringList &arguments) {
+    QProcess process;
+    process.setProgram(m_heroic.program);
+    process.setArguments(m_heroic.arguments + arguments);
+    // Heroic is noisy and outlives this app.
+    process.setStandardOutputFile(QProcess::nullDevice());
+    process.setStandardErrorFile(QProcess::nullDevice());
+    const bool started = process.startDetached();
+    qCInfo(lcApp).noquote() << "start heroic" << process.arguments().join(' ') << (started ? "ok" : "FAILED");
+    return started;
+}
+
+void Backend::launchHeroic(const Game &game) {
+    if (m_watch.busy()) {
+        setStatus(tr("Still waiting for %1 to start").arg(m_watch.name()));
+        return;
+    }
+    if (!m_heroic.found() || !startHeroic(Heroic::launchArguments(game.appName))) {
+        setStatus(tr("Could not start Heroic"));
+        return;
+    }
+    m_history.record(game.id);
+    publish();
+    setStatus(tr("Starting %1…").arg(game.name));
+    if (Osd::available())
+        Osd::show(tr("Starting in Heroic…"));
+    else
+        m_notifier.show(game.name, tr("Starting in Heroic…"), Notifier::Normal, LaunchWatch::DefaultTimeoutMs);
+    m_watch.start(game.name, game.process);
+    emit launched(true);
 }

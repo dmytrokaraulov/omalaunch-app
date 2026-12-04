@@ -1,0 +1,110 @@
+#include "heroic.h"
+
+#include <QCryptographicHash>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
+#include <QUrl>
+
+#include "logging.h"
+
+namespace Heroic {
+namespace {
+
+// The size Heroic itself asks Epic's image server for in its library, so the
+// pictures it has already saved can be used.
+const char *CoverSize = "?h=400&resize=1&w=300";
+
+QJsonObject readObject(const QString &path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    QJsonParseError error;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject())
+        qCWarning(lcScan).noquote() << "heroic: cannot read" << path << "|" << error.errorString();
+    return document.object();
+}
+
+// Heroic keeps downloaded pictures under the SHA-256 of their address.
+QString savedImage(const QString &configDir, const QString &url) {
+    const QString name = QCryptographicHash::hash(url.toUtf8(), QCryptographicHash::Sha256).toHex();
+    const QString path = configDir + "/images-cache/" + name;
+    return QFileInfo(path).size() > 0 ? path : QString();
+}
+
+// The tall cover of each game, by app name, from Heroic's saved library.
+QHash<QString, QString> coverAddresses(const QString &configDir) {
+    QHash<QString, QString> addresses;
+    const auto library = readObject(configDir + "/store_cache/legendary_library.json").value("library").toArray();
+    for (const auto &value : library) {
+        const QJsonObject game = value.toObject();
+        const QString address = game.value("art_square").toString();
+        if (address.startsWith("https://"))
+            addresses.insert(game.value("app_name").toString(), address);
+    }
+    return addresses;
+}
+
+}
+
+Install locate(const QString &home, const QStringList &searchPaths) {
+    const QString native = home + "/.config/heroic";
+    if (QFileInfo(native).isDir()) {
+        const QString program = QStandardPaths::findExecutable("heroic", searchPaths);
+        if (!program.isEmpty())
+            return {native, program, {}};
+    }
+    const QString flatpak = home + "/.var/app/com.heroicgameslauncher.hgl/config/heroic";
+    if (QFileInfo(flatpak).isDir()) {
+        const QString program = QStandardPaths::findExecutable("flatpak", searchPaths);
+        if (!program.isEmpty())
+            return {flatpak, program, {"run", "com.heroicgameslauncher.hgl"}};
+    }
+    return {};
+}
+
+QList<Game> scan(const QString &configDir) {
+    const QJsonObject installed = readObject(configDir + "/legendaryConfig/legendary/installed.json");
+    const auto addresses = coverAddresses(configDir);
+    QList<Game> games;
+    for (auto entry = installed.begin(); entry != installed.end(); ++entry) {
+        const QJsonObject data = entry.value().toObject();
+        if (data.value("is_dlc").toBool())
+            continue;
+        QString executable = data.value("executable").toString();
+        executable.replace('\\', '/');
+        Game game;
+        game.id = "heroic:" + entry.key();
+        game.store = "heroic";
+        game.name = data.value("title").toString();
+        game.appName = entry.key();
+        game.process = executable.section('/', -1);
+        if (game.name.isEmpty() || game.process.isEmpty()) {
+            qCWarning(lcScan).noquote() << "heroic: skipped" << entry.key() << "| no title or program name";
+            continue;
+        }
+        if (!QFileInfo(data.value("install_path").toString()).isDir()) {
+            qCInfo(lcScan).noquote() << "heroic: skipped" << game.name << "| its folder is not there";
+            continue;
+        }
+        if (const QString address = addresses.value(entry.key()); !address.isEmpty()) {
+            game.coverUrl = address + CoverSize;
+            game.cover = savedImage(configDir, game.coverUrl);
+            if (game.cover.isEmpty())
+                game.cover = savedImage(configDir, address);
+        }
+        games.append(game);
+    }
+    return games;
+}
+
+QStringList launchArguments(const QString &appName) {
+    return {"--no-gui", "heroic://launch?appName=" + QString::fromLatin1(QUrl::toPercentEncoding(appName))
+                            + "&runner=legendary&gui=false"};
+}
+
+}

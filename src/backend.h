@@ -10,6 +10,8 @@
 #include "gamemodel.h"
 #include "notifier.h"
 #include "gamesconfig.h"
+#include "heroic.h"
+#include "launchwatch.h"
 #include "playhistory.h"
 
 // What the window shows and does: the list of installed games, the search
@@ -49,11 +51,12 @@ public:
     // nothing more to do after that, so it quits like it does for a game.
     Q_INVOKABLE void openStore(const QString &id);
     // What the settings window shows: exe, prefix, keepMinutes, onlineCovers,
-    // exeFound, prefixFound, configPath.
+    // exeFound, prefixFound, heroicEnabled, heroicFound, configPath.
     Q_INVOKABLE QVariantMap settings() const;
     // Writes one setting into games.toml, changing only that line (the file is
     // copied to games.toml.bak first, once), and rescans. Keys: battlenet.exe,
-    // battlenet.prefix, battlenet.keep_running, covers.online. False when the
+    // battlenet.prefix, battlenet.keep_running, covers.online,
+    // heroic.enabled. False when the
     // key or value is not acceptable or the file cannot be written.
     Q_INVOKABLE bool setSetting(const QString &key, const QVariant &value);
     // For other front ends, such as the Omarchy shell plugin, that use this app
@@ -64,6 +67,9 @@ public:
     // True while Battle.net is kept running after a game; the app stays alive,
     // without a window, until that time is up.
     Q_INVOKABLE bool keeping() const { return m_battlenet.keeping(); }
+    // True while the app still has something to do without a window: watching
+    // or keeping Battle.net, or waiting for a Heroic game to start.
+    Q_INVOKABLE bool supervising() const { return m_battlenet.busy() || keeping() || m_watch.busy(); }
     // Lets the window put what the person does into the log.
     Q_INVOKABLE void note(const QString &text);
     // The window drew its first picture; logs how long the app had been running.
@@ -86,7 +92,9 @@ signals:
     // clean up after it (Battle.net), so the window hides; otherwise the app
     // has nothing left to do and quits.
     void launched(bool supervised);
-    // A supervised game is over. When not ok the window comes back to show why.
+    // A Heroic game is up: Heroic looks after it from here.
+    void handedOver();
+    // A supervised game is over, or a launch failed. When not ok the window comes back to show why.
     void sessionEnded(bool ok);
     // Battle.net, kept running after a game, was stopped: nothing is left to wait for.
     void keepEnded();
@@ -100,6 +108,9 @@ private:
     void closeProgress();
     // Works out which shops are installed.
     void updateStores();
+    void launchHeroic(const Game &game);
+    // Starts Heroic with these arguments, its output going nowhere.
+    bool startHeroic(const QStringList &arguments);
 
     QString m_home;
     QString m_steamRoot;
@@ -118,4 +129,7 @@ private:
     QVariantList m_stores;
     QString m_glyphFont;
     bool m_onlineCovers = true;
+    Heroic::Install m_heroic;
+    bool m_heroicEnabled = true;
+    LaunchWatch m_watch;
 };

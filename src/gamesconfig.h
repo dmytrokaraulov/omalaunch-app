@@ -26,6 +26,8 @@ struct GamesConfig {
     QList<Game> games;
     // [covers] online = false keeps the app from downloading cover art.
     bool onlineCovers = true;
+    // [heroic] enabled = false leaves Heroic's Epic games out.
+    bool heroic = true;
 };
 
 GamesConfig parseGamesConfig(const QString &text, const QString &home);

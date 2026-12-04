@@ -78,7 +78,7 @@ QStringList CoverFetcher::imageUrls(const QString &steamAppId) {
     return {base + "/library_600x900.jpg", base + "/header.jpg"};
 }
 
-void CoverFetcher::request(const QString &gameId, const QString &name, const QString &steamAppId) {
+void CoverFetcher::request(const QString &gameId, const QString &name, const QString &steamAppId, const QString &url) {
     if (!m_enabled || !cached(gameId).isEmpty() || recentlyMissed(gameId) || (steamAppId.isEmpty() && name.isEmpty()))
         return;
     if (m_job.id == gameId && m_busy)
@@ -86,8 +86,8 @@ void CoverFetcher::request(const QString &gameId, const QString &name, const QSt
     for (const Job &queued : std::as_const(m_queue))
         if (queued.id == gameId)
             return;
-    qCInfo(lcCovers) << "queued" << name << "(" << gameId << ") steam app" << (steamAppId.isEmpty() ? "unknown, will search" : steamAppId);
-    m_queue.append({gameId, name, steamAppId, {}});
+    qCInfo(lcCovers) << "queued" << name << "(" << gameId << ") from" << (!url.isEmpty() ? url : steamAppId.isEmpty() ? "a Steam search" : "Steam app " + steamAppId);
+    m_queue.append({gameId, name, steamAppId, url.isEmpty() ? QStringList() : QStringList{url}});
     if (!m_busy)
         next();
 }
@@ -99,7 +99,9 @@ void CoverFetcher::next() {
     }
     m_busy = true;
     m_job = m_queue.takeFirst();
-    if (m_job.appId.isEmpty())
+    if (!m_job.urls.isEmpty())
+        download();
+    else if (m_job.appId.isEmpty())
         search();
     else {
         m_job.urls = imageUrls(m_job.appId);

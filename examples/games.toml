@@ -19,6 +19,10 @@ name    = "World of Warcraft"
 product = "WoWF"      # what Battle.net is asked to launch
 process = "Wow.exe"   # watched to know when the game has quit
 
+# Optional. Epic games installed in Heroic are listed on their own; false hides them.
+# [heroic]
+# enabled = false
+
 # Optional. Set to false so the app never downloads cover art.
 # [covers]
 # online = false

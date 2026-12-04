@@ -42,6 +42,17 @@ bool commandLineContains(const QString &text) {
     return found;
 }
 
+bool programRunning(const QString &fileName) {
+    bool found = false;
+    forEachCommandLine([&](const QByteArray &command) {
+        QString program = QString::fromUtf8(command.left(command.indexOf('\0')));
+        program.replace('\\', '/');
+        found = program.section('/', -1).compare(fileName, Qt::CaseInsensitive) == 0;
+        return found;
+    });
+    return found;
+}
+
 int countByProgram(const QString &pathSuffix) {
     const QByteArray suffix = pathSuffix.toUtf8();
     int count = 0;

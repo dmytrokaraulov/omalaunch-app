@@ -9,7 +9,8 @@
 // Downloads cover art for games that have none locally, the last step after
 // the user's own cover and the art Steam and Battle.net already keep on disk.
 //
-// Only Steam's public image server is used, so no account or key is needed.
+// A launcher's own cover address is used when it gave one; otherwise only
+// Steam's public image server is used, so no account or key is needed.
 // A game that is not from Steam is looked up in Steam's store by its exact
 // name, which finds games that are sold there too. Covers are saved in a cache
 // folder, and a game with no cover anywhere is not asked about again for a
@@ -28,7 +29,8 @@ public:
 
     // Queues a download unless disabled, already cached or recently missed.
     // steamAppId may be empty; the name is then searched for in Steam's store.
-    void request(const QString &gameId, const QString &name, const QString &steamAppId);
+    // With a url, that address is downloaded instead and Steam is not asked.
+    void request(const QString &gameId, const QString &name, const QString &steamAppId, const QString &url = {});
 
     // The pieces below are public so the tests can check them without a network.
 

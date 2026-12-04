@@ -12,7 +12,7 @@ QString expand(const QString &value, const QString &home) {
 }
 
 GamesConfig parseGamesConfig(const QString &text, const QString &home) {
-    enum Section { None, BattleNet, GameTable, Covers } section = None;
+    enum Section { None, BattleNet, GameTable, Covers, HeroicTable } section = None;
     GamesConfig config;
 
     for (const auto &raw : text.split('\n')) {
@@ -25,6 +25,10 @@ GamesConfig parseGamesConfig(const QString &text, const QString &home) {
         }
         if (line == "[covers]") {
             section = Covers;
+            continue;
+        }
+        if (line == "[heroic]") {
+            section = HeroicTable;
             continue;
         }
         if (line == "[[game]]") {
@@ -68,6 +72,8 @@ GamesConfig parseGamesConfig(const QString &text, const QString &home) {
             }
         } else if (section == Covers) {
             if (key == "online") config.onlineCovers = (value != "false");
+        } else if (section == HeroicTable) {
+            if (key == "enabled") config.heroic = (value != "false");
         } else if (section == GameTable) {
             Game &game = config.games.last();
             if (key == "id") game.id = value;

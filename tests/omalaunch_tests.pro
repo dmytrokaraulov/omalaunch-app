@@ -14,6 +14,8 @@ HEADERS += \
     ../src/game.h \
     ../src/gamemodel.h \
     ../src/gamesconfig.h \
+    ../src/heroic.h \
+    ../src/launchwatch.h \
     ../src/hyprland.h \
     ../src/logging.h \
     ../src/notifier.h \
@@ -34,6 +36,8 @@ SOURCES += \
     ../src/coverfetcher.cpp \
     ../src/gamemodel.cpp \
     ../src/gamesconfig.cpp \
+    ../src/heroic.cpp \
+    ../src/launchwatch.cpp \
     ../src/hyprland.cpp \
     ../src/logging.cpp \
     ../src/notifier.cpp \

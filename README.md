@@ -1,6 +1,6 @@
 # Omalaunch
 
-One grid for the games installed from **Steam** and **Battle.net**, newest played
+One grid for the games installed from **Steam**, **Battle.net** and **Heroic** (Epic), newest played
 first, launched with Proton. It shows up as **Games** in the Omarchy launcher
 (`Super + Space`), follows the Omarchy theme and language live, and floats like
 Omarchy's own apps.
@@ -75,6 +75,25 @@ bin/install     # builds, tests and packages with makepkg, then installs (asks f
 Needs `qt6-base qt6-declarative qt6-wayland qt6-imageformats steam` (the package pulls
 them in). `hyprland` is optional: it hides Battle.net while a game runs.
 
+
+## Epic games through Heroic
+
+Epic games installed in the [Heroic Games Launcher](https://heroicgameslauncher.com/)
+show up on their own; there is nothing to set up. Omalaunch reads Heroic's list of
+installed games and asks Heroic to start the one you pick, so Proton, the game's
+settings and your sign-in stay in Heroic. After Enter the window goes away; when the
+game's program appears, Omalaunch quits. If it has not appeared after 3 minutes, the
+window comes back with a message and Heroic's window is opened, since it may be
+waiting for you. A Heroic button in the bottom bar opens Heroic itself.
+
+Tested with Heroic 2.22.4 from the Arch package. The Flatpak version is looked for
+too, but has not been tested. GOG, Amazon and sideloaded games are not listed. To
+leave Heroic out, switch it off in the settings, or in `games.toml`:
+
+```toml
+[heroic]
+enabled = false
+```
 
 ## Setting up Battle.net
 
@@ -189,7 +208,9 @@ Each game gets the first cover that exists:
    about again for a week. No account or key is needed.
 4. The first letter of the game's name.
 
-Only the game's name or Steam id is sent, to Steam. To keep the app fully offline,
+Only the game's name or Steam id is sent, to Steam; for a Heroic game without a
+saved picture, its cover is downloaded from the address Heroic has for it (Epic's
+image server). To keep the app fully offline,
 add this to `games.toml` (or start it with `OMALAUNCH_OFFLINE=1`):
 
 ```toml
