@@ -131,10 +131,12 @@ void Backend::closeProgress() {
 namespace {
 
 // What the buttons draw, by Nerd Fonts code point: Omarchy's Setup icon (the one
-// its menu uses), and the Steam and Battle.net brand glyphs.
+// its menu uses), the Steam and Battle.net brand glyphs, and Heroic's shield.
 constexpr char32_t SettingsGlyph = 0xE615;
 constexpr char32_t SteamGlyph = 0xF1B6;
 constexpr char32_t BattleNetGlyph = 0xEF94;
+// A shield with a sword, like Heroic's logo.
+constexpr char32_t HeroicGlyph = 0xF18BE;
 
 // A Nerd Font that has all the glyphs above. Omarchy depends on JetBrainsMono
 // Nerd Font, so that is tried first; the system monospace font is not used
@@ -174,8 +176,13 @@ void Backend::updateStores() {
         stores.append(QVariantMap{{"id", "steam"}, {"name", "Steam"}, {"glyph", glyph(SteamGlyph)}, {"icon", icon("steam")}});
     if (!m_battlenetSettings.exe.isEmpty() && QFileInfo::exists(m_battlenetSettings.exe))
         stores.append(QVariantMap{{"id", "battlenet"}, {"name", "Battle.net"}, {"glyph", glyph(BattleNetGlyph)}, {"icon", icon("battle-net")}});
-    if (m_heroicEnabled && m_heroic.found())
-        stores.append(QVariantMap{{"id", "heroic"}, {"name", "Heroic"}, {"glyph", QString()}, {"icon", icon("heroic")}});
+    if (m_heroicEnabled && m_heroic.found()) {
+        // Newer than the others, so a Nerd Font may lack it; Heroic's own
+        // picture is used then.
+        const bool drawn = !m_glyphFont.isEmpty() && QFontMetricsF(QFont(m_glyphFont)).inFontUcs4(HeroicGlyph);
+        stores.append(QVariantMap{{"id", "heroic"}, {"name", "Heroic"},
+                                  {"glyph", drawn ? glyph(HeroicGlyph) : QString()}, {"icon", icon("heroic")}});
+    }
     if (stores == m_stores)
         return;
     m_stores = stores;

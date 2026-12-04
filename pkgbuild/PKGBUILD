@@ -1,6 +1,6 @@
 pkgname=omalaunch
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc='One grid for the games installed from Steam and Battle.net, launched with Proton'
 arch=('x86_64' 'aarch64')
 license=('MIT')
