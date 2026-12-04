@@ -120,7 +120,8 @@ ApplicationWindow {
             placeholderText: qsTr("Path to Battle.net.exe")
             selectByMouse: true
             Component.onCompleted: cursorPosition = 0
-            onEditingFinished: backend.setSetting("battlenet.exe", text)
+            // Leaving a field without changing it writes nothing.
+            onEditingFinished: if (text !== win.values.exe) backend.setSetting("battlenet.exe", text)
         }
         Label {
             visible: win.values.exe !== ""
@@ -142,7 +143,8 @@ ApplicationWindow {
             placeholderText: qsTr("The compatdata folder that holds pfx/")
             selectByMouse: true
             Component.onCompleted: cursorPosition = 0
-            onEditingFinished: backend.setSetting("battlenet.prefix", text)
+            // Leaving a field without changing it writes nothing.
+            onEditingFinished: if (text !== win.values.prefix) backend.setSetting("battlenet.prefix", text)
         }
         Label {
             visible: win.values.prefix !== ""

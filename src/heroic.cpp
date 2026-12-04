@@ -87,7 +87,8 @@ QList<Game> scan(const QString &configDir) {
             qCWarning(lcScan).noquote() << "heroic: skipped" << entry.key() << "| no title or program name";
             continue;
         }
-        if (!QFileInfo(data.value("install_path").toString()).isDir()) {
+        game.installDir = data.value("install_path").toString();
+        if (!QFileInfo(game.installDir).isDir()) {
             qCInfo(lcScan).noquote() << "heroic: skipped" << game.name << "| its folder is not there";
             continue;
         }

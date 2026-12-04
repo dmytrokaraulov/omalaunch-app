@@ -18,8 +18,11 @@ public:
 
     bool busy() const { return m_timer.isActive(); }
     QString name() const { return m_name; }
-    // program is the game's file name, such as "Game.exe".
-    void start(const QString &name, const QString &program, int timeoutMs = DefaultTimeoutMs);
+    // program is the game's file name, such as "Game.exe". Any program from the
+    // game's folder counts too: a start script, or another program picked in the
+    // launcher, runs under a different name.
+    void start(const QString &name, const QString &program, const QString &folder,
+               int timeoutMs = DefaultTimeoutMs);
 
 signals:
     void started();
@@ -30,6 +33,6 @@ private:
 
     QTimer m_timer;
     QElapsedTimer m_clock;
-    QString m_name, m_program;
+    QString m_name, m_program, m_folder;
     int m_timeoutMs = DefaultTimeoutMs;
 };

@@ -42,12 +42,17 @@ bool commandLineContains(const QString &text) {
     return found;
 }
 
-bool programRunning(const QString &fileName) {
+bool programRunning(const QString &fileName, const QString &folder) {
+    const QString inside = folder.isEmpty() ? QString() : QDir::cleanPath(folder) + '/';
     bool found = false;
     forEachCommandLine([&](const QByteArray &command) {
         QString program = QString::fromUtf8(command.left(command.indexOf('\0')));
         program.replace('\\', '/');
-        found = program.section('/', -1).compare(fileName, Qt::CaseInsensitive) == 0;
+        // Proton shows a Linux folder as a drive, such as "Z:/home/...".
+        if (program.size() > 1 && program.at(1) == ':')
+            program.remove(0, 2);
+        found = program.section('/', -1).compare(fileName, Qt::CaseInsensitive) == 0
+                || (!inside.isEmpty() && program.startsWith(inside, Qt::CaseInsensitive));
         return found;
     });
     return found;

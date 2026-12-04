@@ -72,7 +72,8 @@ Backend::Backend(const QString &home, QObject *parent)
         // Heroic may be waiting for an answer, such as a sign-in or an update;
         // starting it again brings its window up.
         startHeroic({});
-        setStatus(tr("%1 did not start. Check Heroic's window.").arg(m_watch.name()));
+        // Not seen is not proof it failed, so the message does not claim it.
+        setStatus(tr("Could not tell that %1 started. Check Heroic's window.").arg(m_watch.name()));
         m_notifier.show(m_watch.name(), m_status, Notifier::Critical, 0);
         emit sessionEnded(false);
     });
@@ -474,6 +475,6 @@ void Backend::launchHeroic(const Game &game) {
         Osd::show(tr("Starting in Heroic…"));
     else
         m_notifier.show(game.name, tr("Starting in Heroic…"), Notifier::Normal, LaunchWatch::DefaultTimeoutMs);
-    m_watch.start(game.name, game.process);
+    m_watch.start(game.name, game.process, game.installDir);
     emit launched(true);
 }

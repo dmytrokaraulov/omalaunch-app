@@ -8,9 +8,10 @@ LaunchWatch::LaunchWatch(QObject *parent) : QObject(parent) {
     connect(&m_timer, &QTimer::timeout, this, &LaunchWatch::tick);
 }
 
-void LaunchWatch::start(const QString &name, const QString &program, int timeoutMs) {
+void LaunchWatch::start(const QString &name, const QString &program, const QString &folder, int timeoutMs) {
     m_name = name;
     m_program = program;
+    m_folder = folder;
     m_timeoutMs = timeoutMs;
     m_clock.start();
     qCInfo(lcApp).noquote() << "waiting for" << program << "to start";
@@ -18,13 +19,13 @@ void LaunchWatch::start(const QString &name, const QString &program, int timeout
 }
 
 void LaunchWatch::tick() {
-    if (Processes::programRunning(m_program)) {
+    if (Processes::programRunning(m_program, m_folder)) {
         m_timer.stop();
-        qCInfo(lcApp).noquote() << m_program << "started after" << m_clock.elapsed() / 1000 << "s";
+        qCInfo(lcApp).noquote() << m_name << "started after" << m_clock.elapsed() / 1000 << "s";
         emit started();
     } else if (m_clock.elapsed() >= m_timeoutMs) {
         m_timer.stop();
-        qCWarning(lcApp).noquote() << m_program << "did not start within" << m_timeoutMs / 1000 << "s";
+        qCWarning(lcApp).noquote() << m_program << "was not seen starting within" << m_timeoutMs / 1000 << "s";
         emit timedOut();
     }
 }

@@ -509,6 +509,7 @@ private slots:
         QCOMPARE(games.first().name, QString("Space Game"));
         QCOMPARE(games.first().appName, QString("abc"));
         QCOMPARE(games.first().process, QString("Game.exe"));
+        QCOMPARE(games.first().installDir, folder);
         QCOMPARE(games.first().cover, saved);
 
         // A damaged file lists nothing instead of failing.
@@ -552,7 +553,7 @@ private slots:
         QProcess launcher;
         launcher.start("sh", {"-c", "sleep 5; true", "C:\\Games\\" + name});
         QVERIFY(launcher.waitForStarted());
-        watch.start("Game", name, 600);
+        watch.start("Game", name, "/games/folder", 600);
         QTRY_COMPARE(timedOut.count(), 1);
         QCOMPARE(started.count(), 0);
 
@@ -560,9 +561,21 @@ private slots:
         QProcess game;
         game.start("bash", {"-c", "exec -a \"$0\" sleep 5", "Z:\\games\\" + name.toUpper()});
         QVERIFY(game.waitForStarted());
-        watch.start("Game", name, 5000);
+        watch.start("Game", name, "/games/folder", 5000);
         QTRY_COMPARE(started.count(), 1);
         QVERIFY(!watch.busy());
+        game.kill();
+        game.waitForFinished();
+
+        // So does a differently named program from the game's own folder.
+        const QString folder = "/games/" + QUuid::createUuid().toString(QUuid::Id128);
+        QProcess other;
+        other.start("bash", {"-c", "exec -a \"$0\" sleep 5", "Z:" + QString(folder).replace('/', '\\') + "\\Bin\\Other.exe"});
+        QVERIFY(other.waitForStarted());
+        watch.start("Game", name, folder, 5000);
+        QTRY_COMPARE(started.count(), 2);
+        other.kill();
+        other.waitForFinished();
         launcher.kill();
         game.kill();
         launcher.waitForFinished();

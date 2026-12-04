@@ -82,11 +82,11 @@ Epic games installed in the [Heroic Games Launcher](https://heroicgameslauncher.
 show up on their own; there is nothing to set up. Omalaunch reads Heroic's list of
 installed games and asks Heroic to start the one you pick, so Proton, the game's
 settings and your sign-in stay in Heroic. After Enter the window goes away; when the
-game's program appears, Omalaunch quits. If it has not appeared after 3 minutes, the
-window comes back with a message and Heroic's window is opened, since it may be
-waiting for you. A Heroic button in the bottom bar opens Heroic itself.
+game's program (or any program from the game's folder) appears, Omalaunch quits. If
+none has appeared after 3 minutes, the window comes back with a message and Heroic's
+window is opened, since it may be waiting for you. A Heroic button in the bottom bar opens Heroic itself.
 
-Tested with Heroic 2.22.4 from the Arch package. The Flatpak version is looked for
+Tested with Heroic 2.22.4 from the Arch package, with one game on one computer. The Flatpak version is looked for
 too, but has not been tested. GOG, Amazon and sideloaded games are not listed. To
 leave Heroic out, switch it off in the settings, or in `games.toml`:
 

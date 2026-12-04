@@ -15,5 +15,6 @@ struct Game {
     QString process;    // battlenet and heroic: the game's exe name, watched in /proc
     qint64 lastPlayed = 0; // seconds since the epoch; 0 when never played
     QString appName{};  // heroic only: the name Heroic launches
+    QString installDir{}; // heroic only: the game's folder
     QString coverUrl{}; // where the cover can be downloaded when it is not on disk
 };
