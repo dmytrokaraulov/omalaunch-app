@@ -12,9 +12,10 @@ struct State {
     bool steamInstalled = false;
     bool heroicInstalled = false;
     bool heroicEnabled = true;
-    bool battlenetClient = false;  // the client and its prefix are where games.toml says
-    bool battlenetNamed = false;   // games.toml names a client at all
-    bool battlenetRunner = false;  // the Proton and runtime that start it are there
+    bool battlenetClient = false;  // a client and its prefix were found
+    bool battlenetNamed = false;   // games.toml says where it is
+    bool battlenetRunner = false;  // what starts it is there
+    bool battlenetUmu = false;     // it is started with umu-launcher
     int steamGames = 0, heroicGames = 0, battlenetGames = 0;
     bool installer = false;        // Omarchy's installers can be run
 };
@@ -26,7 +27,7 @@ QVariantList describe(const State &state);
 // Whether Omarchy's installers and the terminal they show in are there.
 bool installerAvailable(const QString &shop);
 
-// Opens a terminal that runs Omarchy's installer for "steam" or "heroic", so
+// Opens a terminal that runs Omarchy's installer for a shop, so
 // the person sees what it does and types their password there.
 bool install(const QString &shop);
 

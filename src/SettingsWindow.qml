@@ -120,15 +120,17 @@ ApplicationWindow {
             KeyNavigation.backtab: closeButton
             KeyNavigation.up: closeButton
             text: win.values.exe
-            placeholderText: qsTr("Path to Battle.net.exe")
+            placeholderText: qsTr("Found automatically; or path to Battle.net.exe")
             selectByMouse: true
             Component.onCompleted: cursorPosition = 0
             // Leaving a field without changing it writes nothing.
             onEditingFinished: if (text !== win.values.exe) backend.setSetting("battlenet.exe", text)
         }
         Label {
-            visible: win.values.exe !== ""
-            text: win.values.exeFound ? qsTr("Found") : qsTr("Not found at this path")
+            Layout.fillWidth: true
+            elide: Text.ElideMiddle
+            text: win.values.exeFound ? (win.values.exe ? qsTr("Found") : qsTr("Found: %1").arg(win.values.usedExe))
+                                      : (win.values.exe ? qsTr("Not found at this path") : qsTr("No installed Battle.net found"))
             color: win.values.exeFound ? theme.subtle : Material.color(Material.Orange)
             font.pixelSize: 12
         }
@@ -143,15 +145,17 @@ ApplicationWindow {
             KeyNavigation.backtab: exeField
             KeyNavigation.up: exeField
             text: win.values.prefix
-            placeholderText: qsTr("The compatdata folder that holds pfx/")
+            placeholderText: qsTr("Found automatically; or the folder with pfx/")
             selectByMouse: true
             Component.onCompleted: cursorPosition = 0
             // Leaving a field without changing it writes nothing.
             onEditingFinished: if (text !== win.values.prefix) backend.setSetting("battlenet.prefix", text)
         }
         Label {
-            visible: win.values.prefix !== ""
-            text: win.values.prefixFound ? qsTr("Found") : qsTr("No pfx folder at this path")
+            Layout.fillWidth: true
+            elide: Text.ElideMiddle
+            text: win.values.prefixFound ? (win.values.prefix ? qsTr("Found") : qsTr("Found: %1").arg(win.values.usedPrefix))
+                                         : (win.values.prefix ? qsTr("No pfx folder at this path") : qsTr("No Wine prefix found"))
             color: win.values.prefixFound ? theme.subtle : Material.color(Material.Orange)
             font.pixelSize: 12
         }

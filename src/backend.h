@@ -120,6 +120,7 @@ private:
     // How a shop is drawn: {glyph, icon}, either of which may be empty.
     QVariantMap shopMark(const QString &id) const;
     void updateShops();
+    void findBattleNet(const BattleNetSettings &configured);
     void launchHeroic(const Game &game);
     // Starts Heroic with these arguments, its output going nowhere.
     bool startHeroic(const QStringList &arguments);
@@ -135,7 +136,10 @@ private:
     QString m_launching;
     QList<Game> m_games;
     BattleNetSession m_battlenet;
+    // What is used: games.toml's setup, else the installed one that was found.
     BattleNetSettings m_battlenetSettings;
+    BattleNetSettings m_battlenetConfigured;  // only what games.toml says
+    bool m_battlenetUmu = false;
     QString m_status;
     QString m_filter;
     QVariantList m_stores;

@@ -1,12 +1,13 @@
 pkgname=omalaunch
 pkgver=0.1.0
-pkgrel=8
+pkgrel=9
 pkgdesc='One grid for the games installed in Steam, Heroic and Battle.net'
 arch=('x86_64' 'aarch64')
 license=('MIT')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'qt6-imageformats')
 optdepends=('hyprland: floats the window and hides the Battle.net window'
             'steam: Steam games, and the default Proton and runtime for Battle.net'
+            'umu-launcher: Battle.net as Omarchy installs it'
             'heroic-games-launcher-bin: Epic games')
 makedepends=('gcc' 'make')
 options=('!debug')

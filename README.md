@@ -91,9 +91,17 @@ opens a terminal running Omarchy's own installer (`omarchy-install-gaming-steam`
 `-heroic`), which picks the graphics drivers and asks for your password there. The
 panel looks again when you come back to it, or on F5.
 
-Battle.net is set up by hand, in `games.toml` (below). With the default settings it
-also needs Steam, with Proton Experimental and the Steam Linux Runtime installed in
-it. Omarchy's own Battle.net install is not picked up yet.
+**Battle.net** is found by itself, with its installed games. **Install** runs
+Omarchy's installer (`omarchy-install-gaming-battlenet`, which uses umu-launcher and
+GE-Proton). A new Battle.net may start in the Americas region: set it to yours, or
+games you already have may not be found.
+
+Omalaunch looks in `~/Games/battlenet`, other folders in `~/Games`, Steam's
+`compatdata` (a Battle.net added to Steam as a non-Steam game, which needs Proton
+Experimental and the Steam Linux Runtime), and at a running Battle.net, which it then
+remembers. The client and the games may be in any folder or drive: Battle.net's own
+records say where. Setups made with plain Wine, without Proton, are not picked up. To
+choose one yourself, use the settings or `games.toml` (below); they come first.
 
 ## Epic games through Heroic
 

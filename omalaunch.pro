@@ -8,6 +8,7 @@ HEADERS += \
     src/backend.h \
     src/battlenet.h \
     src/battlenetart.h \
+    src/battlenetinstall.h \
     src/configeditor.h \
     src/coverfetcher.h \
     src/game.h \
@@ -32,6 +33,7 @@ SOURCES += \
     src/backend.cpp \
     src/battlenet.cpp \
     src/battlenetart.cpp \
+    src/battlenetinstall.cpp \
     src/configeditor.cpp \
     src/coverfetcher.cpp \
     src/gamemodel.cpp \

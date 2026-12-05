@@ -14,7 +14,7 @@ struct Game {
     QString product;    // battlenet only: the code Battle.net launches, e.g. "WoWF"
     QString process;    // battlenet and heroic: the game's exe name, watched in /proc
     qint64 lastPlayed = 0; // seconds since the epoch; 0 when never played
-    QString appName{};  // heroic only: the name Heroic launches
-    QString installDir{}; // heroic only: the game's folder
+    QString appName{};  // heroic: the name Heroic launches; battlenet: the client's id of the game
+    QString installDir{}; // the game's folder; for battlenet as Wine sees it, "W:/..."
     QString coverUrl{}; // where the cover can be downloaded when it is not on disk
 };

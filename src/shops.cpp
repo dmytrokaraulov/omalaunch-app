@@ -13,7 +13,7 @@ namespace {
 const char *Terminal = "omarchy-launch-floating-terminal-with-presentation";
 
 QString installerName(const QString &shop) {
-    return shop == "steam" || shop == "heroic" ? "omarchy-install-gaming-" + shop : QString();
+    return shop == "steam" || shop == "heroic" || shop == "battlenet" ? "omarchy-install-gaming-" + shop : QString();
 }
 
 QString text(const char *source) {
@@ -55,14 +55,16 @@ QVariantList describe(const State &state) {
         shops << launcher("heroic", text("Heroic (Epic games)"), state.heroicInstalled, state.heroicGames, state.installer);
 
     const QString name = "Battle.net";
-    if (!state.battlenetNamed)
-        shops << shop("battlenet", name, text("Not set up"), false, "settings");
+    if (!state.battlenetClient && state.battlenetNamed)
+        shops << shop("battlenet", name, text("Not found where the settings say"), false, "settings");
     else if (!state.battlenetClient)
-        shops << shop("battlenet", name, text("Client or Wine prefix not found"), false, "settings");
+        shops << shop("battlenet", name, text("Not installed"), false, state.installer ? "install" : "settings");
+    else if (!state.battlenetRunner && state.battlenetUmu)
+        shops << shop("battlenet", name, text("umu-launcher is missing"), false, state.installer ? "install" : "");
     else if (!state.battlenetRunner)
         shops << shop("battlenet", name, text("Needs Proton Experimental and the Steam runtime, installed in Steam"), false);
     else if (state.battlenetGames == 0)
-        shops << shop("battlenet", name, text("Set up; no games listed in games.toml"), false);
+        shops << shop("battlenet", name, text("No games yet. Check Battle.net is set to your region"), false, "open");
     else
         shops << shop("battlenet", name, count(state.battlenetGames), true);
     return shops;

@@ -20,6 +20,7 @@
 #include "notifier.h"
 #include "osd.h"
 #include "playhistory.h"
+#include "battlenetinstall.h"
 #include "processes.h"
 #include "shops.h"
 #include "steamscanner.h"
@@ -583,6 +584,73 @@ private slots:
         game.waitForFinished();
     }
 
+    void battleNetIsFoundWhereverItWasPut()
+    {
+        auto bytes = [](int number, const QByteArray &value) {
+            QByteArray out;
+            out.append(char(number << 3 | 2));
+            qsizetype size = value.size();
+            do { out.append(char((size & 0x7f) | (size > 0x7f ? 0x80 : 0))); size >>= 7; } while (size);
+            return out + value;
+        };
+        auto record = [&](const QByteArray &uid, const QByteArray &folder) {
+            return bytes(1, bytes(1, uid) + bytes(3, bytes(1, folder)));
+        };
+        QTemporaryDir home;
+        // A umu prefix in an unusual folder, with the client and a game moved to another drive.
+        const QString drive = home.path() + "/disk";
+        const QString prefix = home.path() + "/Games/My Blizzard";
+        write(drive + "/Apps/Battle.net/Battle.net.exe", "x");
+        write(drive + "/Warcraft/_retail_/Wow.exe", "x");
+        write(prefix + "/drive_c/ProgramData/Battle.net/Agent/product.db",
+              record("battle.net", "W:/Apps/Battle.net") + record("wow", "W:/Warcraft")
+              + record("s2", "W:/Gone") + record("mystery", "W:/Warcraft"));
+        write(prefix + "/config_info", "11\n/nowhere/GE-Proton/files/share/fonts/\n");
+        QVERIFY(QDir().mkpath(prefix + "/dosdevices"));
+        QVERIFY(QFile::link(".", prefix + "/pfx"));
+        QVERIFY(QFile::link(drive, prefix + "/dosdevices/w:"));
+
+        const auto install = BattleNet::locate(home.path(), {}, home.path() + "/state", {});
+        QVERIFY(install.found());
+        QCOMPARE(install.prefix, prefix);
+        QVERIFY(install.umu);
+        QVERIFY(install.exe.endsWith("/disk/Apps/Battle.net/Battle.net.exe"));
+        // Only known games whose folder is there.
+        const auto games = BattleNet::games(prefix);
+        QCOMPARE(games.size(), 1);
+        QCOMPARE(games.first().product, QString("WoW"));
+        QCOMPARE(games.first().installDir, QString("W:/Warcraft"));
+        QCOMPARE(BattleNet::prefixOf(prefix + "/drive_c/ProgramData"), prefix);
+
+        // Outside the usual places it is found while running, and remembered.
+        const QString elsewhere = home.path() + "/elsewhere";
+        QVERIFY(QDir().rename(prefix, elsewhere));
+        QVERIFY(!BattleNet::locate(home.path(), {}, home.path() + "/state2", {}).found());
+        QVERIFY(BattleNet::locate(home.path(), {}, home.path() + "/state2", {elsewhere}).found());
+        QVERIFY(BattleNet::locate(home.path(), {}, home.path() + "/state2", {}).found());
+        QVERIFY(BattleNet::parseProducts("\x0a\xff\xff garbage").isEmpty());
+    }
+
+    void aGameIsSeenByItsWindowsFolder()
+    {
+        const QString folder = "Q:/omalaunch-test/Some Game";
+        QVERIFY(!Processes::windowsGameRunning(folder));
+        QProcess helper, game;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("WINEPREFIX", "/tmp/omalaunch-test/pfx/");
+        game.setProcessEnvironment(environment);
+        helper.start("bash", {"-c", "exec -a 'Q:\\omalaunch-test\\Some Game\\Some Game Launcher.exe' sleep 20"});
+        QVERIFY(helper.waitForStarted());
+        QTest::qWait(200);
+        QVERIFY(!Processes::windowsGameRunning(folder));
+        game.start("bash", {"-c", "exec -a 'Q:\\omalaunch-test\\Some Game\\bin\\OmaTest.exe' sleep 20"});
+        QVERIFY(game.waitForStarted());
+        QTRY_VERIFY(Processes::windowsGameRunning(folder));
+        QCOMPARE(Processes::winePrefixes("OmaTest.exe"), QStringList{"/tmp/omalaunch-test/pfx/"});
+        helper.kill(); game.kill();
+        helper.waitForFinished(); game.waitForFinished();
+    }
+
     void setupOffersOnlyWhatCanBeDone()
     {
         auto find = [](const QVariantList &shops, const QString &id) {
@@ -598,9 +666,10 @@ private slots:
         QCOMPARE(find(shops, "steam").value("action").toString(), QString("install"));
         QCOMPARE(find(shops, "heroic").value("action").toString(), QString("install"));
         // Omalaunch cannot install Battle.net yet, only point at its settings.
-        QCOMPARE(find(shops, "battlenet").value("action").toString(), QString("settings"));
+        QCOMPARE(find(shops, "battlenet").value("action").toString(), QString("install"));
         nothing.installer = false;
         QVERIFY(find(Shops::describe(nothing), "steam").value("action").toString().isEmpty());
+        QCOMPARE(find(Shops::describe(nothing), "battlenet").value("action").toString(), QString("settings"));
 
         Shops::State some;
         some.steamInstalled = some.heroicInstalled = true;
@@ -612,7 +681,7 @@ private slots:
         QVERIFY(find(shops, "battlenet").value("status").toString().contains("Proton"));
         some.heroicEnabled = false;
         QCOMPARE(find(Shops::describe(some), "heroic").value("action").toString(), QString("settings"));
-        QVERIFY(!Shops::installerAvailable("battlenet"));
+        QVERIFY(!Shops::installerAvailable("gog"));
     }
 
     void configReadsBattleNetAndGames()

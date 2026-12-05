@@ -23,7 +23,7 @@ void forEachCommandLine(Visit visit) {
         QFile cmdline("/proc/" + entry + "/cmdline");
         if (!cmdline.open(QIODevice::ReadOnly))
             continue;
-        if (visit(cmdline.readAll()))
+        if (visit(cmdline.readAll(), entry))
             return;
     }
 }
@@ -34,7 +34,7 @@ bool commandLineContains(const QString &text) {
     Log::Timer timer("look for " + text + " in /proc", 20, Log::Timer::OnlySlow);
     const QByteArray needle = text.toUtf8();
     bool found = false;
-    forEachCommandLine([&](QByteArray command) {
+    forEachCommandLine([&](QByteArray command, const QString &) {
         command.replace('\0', ' ');
         found = command.contains(needle);
         return found;
@@ -45,7 +45,7 @@ bool commandLineContains(const QString &text) {
 bool programRunning(const QString &fileName, const QString &folder) {
     const QString inside = folder.isEmpty() ? QString() : QDir::cleanPath(folder) + '/';
     bool found = false;
-    forEachCommandLine([&](const QByteArray &command) {
+    forEachCommandLine([&](const QByteArray &command, const QString &) {
         QString program = QString::fromUtf8(command.left(command.indexOf('\0')));
         program.replace('\\', '/');
         // Proton shows a Linux folder as a drive, such as "Z:/home/...".
@@ -58,10 +58,54 @@ bool programRunning(const QString &fileName, const QString &folder) {
     return found;
 }
 
+namespace {
+
+// The program of a command line, with forward slashes.
+QString programOf(const QByteArray &command) {
+    QString program = QString::fromUtf8(command.left(command.indexOf('\0')));
+    program.replace('\\', '/');
+    return program;
+}
+
+}
+
+QStringList winePrefixes(const QString &fileName) {
+    QStringList prefixes;
+    forEachCommandLine([&](const QByteArray &command, const QString &pid) {
+        if (programOf(command).section('/', -1).compare(fileName, Qt::CaseInsensitive) != 0)
+            return false;
+        QFile environment("/proc/" + pid + "/environ");
+        if (environment.open(QIODevice::ReadOnly))
+            for (const QByteArray &entry : environment.readAll().split('\0'))
+                if (entry.startsWith("WINEPREFIX="))
+                    prefixes << QString::fromUtf8(entry.mid(11));
+        return false;
+    });
+    return prefixes;
+}
+
+bool windowsGameRunning(const QString &windowsFolder) {
+    if (windowsFolder.isEmpty())
+        return false;
+    const QString inside = QDir::cleanPath(windowsFolder) + '/';
+    bool found = false;
+    forEachCommandLine([&](const QByteArray &command, const QString &) {
+        const QString program = programOf(command);
+        if (!program.startsWith(inside, Qt::CaseInsensitive) || !program.endsWith(".exe", Qt::CaseInsensitive))
+            return false;
+        const QString name = program.section('/', -1);
+        found = true;
+        for (const char *helper : {"launcher", "error", "crash", "repair", "switcher", "browser"})
+            found = found && !name.contains(QLatin1String(helper), Qt::CaseInsensitive);
+        return found;
+    });
+    return found;
+}
+
 int countByProgram(const QString &pathSuffix) {
     const QByteArray suffix = pathSuffix.toUtf8();
     int count = 0;
-    forEachCommandLine([&](const QByteArray &command) {
+    forEachCommandLine([&](const QByteArray &command, const QString &) {
         const QByteArray program = command.left(command.indexOf('\0'));
         count += program.endsWith(suffix);
         return false;

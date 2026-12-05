@@ -32,6 +32,7 @@ public:
         QString steamRoot;
         QString stateDir; // where session.json lives; empty keeps it off disk
         int keepMinutes = 0; // keep Battle.net running this long after the game closes; 0 stops it
+        bool umu = false;    // start it with umu-launcher; proton may then be empty (the latest GE-Proton)
     };
 
     explicit BattleNetSession(QObject *parent = nullptr);
@@ -63,7 +64,11 @@ public:
     bool openClient();
 
     // Returns false, after saying why through status(), when it cannot start.
-    bool launch(const QString &name, const QString &product, const QString &process);
+    // The game is watched by its process name or, without one, as any game
+    // program inside its folder (as Wine sees it). updateId is the client's own
+    // id of the game, used in its log; it defaults to the product code.
+    bool launch(const QString &name, const QString &product, const QString &process,
+                const QString &folder = {}, const QString &updateId = {});
 
 signals:
     void status(const QString &text);
@@ -93,6 +98,11 @@ private:
     QString missingPiece() const;
     bool startClient(const QStringList &arguments);
     bool loggedIn();
+    // Whether the Battle.net of this prefix is running, or one of another prefix.
+    bool clientRunning() const;
+    bool otherClientRunning() const;
+    bool gameRunning() const;
+    QString proton() const;
     UpdateState updateState() const;
     void stopPrefix();
     void hideClientWindow();
@@ -112,7 +122,7 @@ private:
     QTimer m_hideTimer;
     QTimer m_keepTimer;
     QElapsedTimer m_clock;   // time in the current state
-    QString m_name, m_product, m_process;
+    QString m_name, m_product, m_process, m_folder, m_updateId;
     bool m_startedClient = false;  // this app owns the running Battle.net and stops it
     bool m_freshClient = false;    // this launch started it, so only a newer log counts
     bool m_ruleArmed = false;

@@ -8,7 +8,9 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QStandardPaths>
 
+#include "battlenetinstall.h"
 #include "hyprland.h"
 #include "logging.h"
 #include "processes.h"
@@ -46,12 +48,48 @@ void BattleNetSession::setState(State state) {
 
 // Says what is missing instead of quietly doing less.
 QString BattleNetSession::missingPiece() const {
-    for (const QString &path : {m_settings.exe, m_settings.runtime, m_settings.proton + "/proton"})
+    if (m_settings.exe.isEmpty())
+        return tr("No installed Battle.net was found");
+    QStringList needed{m_settings.exe};
+    if (!m_settings.umu)
+        needed << m_settings.runtime << m_settings.proton + "/proton";
+    for (const QString &path : std::as_const(needed))
         if (path.isEmpty() || !QFileInfo::exists(path))
-            return path.isEmpty() ? tr("Battle.net is not set up in games.toml") : tr("Missing: %1").arg(path);
+            return tr("Missing: %1").arg(path);
+    if (m_settings.umu && QStandardPaths::findExecutable("umu-run").isEmpty())
+        return tr("Missing: umu-launcher");
     if (m_settings.prefix.isEmpty() || !QFileInfo::exists(m_settings.prefix + "/pfx"))
         return tr("Missing Battle.net prefix: %1").arg(m_settings.prefix);
     return {};
+}
+
+bool BattleNetSession::clientRunning() const {
+    for (const QString &prefix : BattleNet::runningPrefixes())
+        if (BattleNet::samePrefix(prefix, m_settings.prefix))
+            return true;
+    return false;
+}
+
+bool BattleNetSession::otherClientRunning() const {
+    for (const QString &prefix : BattleNet::runningPrefixes())
+        if (!BattleNet::samePrefix(prefix, m_settings.prefix))
+            return true;
+    return false;
+}
+
+bool BattleNetSession::gameRunning() const {
+    return m_process.isEmpty() ? Processes::windowsGameRunning(m_folder) : processRunning(m_process);
+}
+
+// The Proton of this setup. With umu it can change when Omarchy's launcher
+// brings a newer GE-Proton, so the prefix is asked each time.
+QString BattleNetSession::proton() const {
+    if (m_settings.umu) {
+        const QString current = BattleNet::protonOf(m_settings.prefix);
+        if (!current.isEmpty())
+            return current;
+    }
+    return m_settings.proton;
 }
 
 // The pattern is a plain piece of text, such as "Wow.exe". This runs every
@@ -71,13 +109,13 @@ BattleNetSession::~BattleNetSession() {
 }
 
 bool BattleNetSession::armHideRule() {
-    // Battle.net's windows are class steam_proton, titled "Battle.net Login"
+    // Battle.net's windows are class steam_proton (steam_app_battlenet with umu), titled "Battle.net Login"
     // and then "Battle.net". The rule is made once and switched on and off, so
     // it never piles up. It must be off again when the session ends, or a
     // Battle.net the user opens by hand would vanish too.
     m_ruleArmed = Hyprland::eval(
-        R"(if omalaunch_rule then omalaunch_rule:set_enabled(true) else )"
-        R"(omalaunch_rule = hl.window_rule({ match = { class = "^steam_proton$", title = "^Battle\\.net( Login)?$" }, )"
+        R"(if omalaunch_bnet_rule then omalaunch_bnet_rule:set_enabled(true) else )"
+        R"(omalaunch_bnet_rule = hl.window_rule({ match = { class = "^(steam_proton|steam_app_battlenet)$", title = "^Battle\\.net( Login)?$" }, )"
         R"(workspace = "special:omalaunch silent" }) end)");
     qCInfo(lcBattleNet) << "hide rule" << (m_ruleArmed ? "armed: Battle.net opens out of sight" : "unavailable; hiding by polling");
     return m_ruleArmed;
@@ -87,7 +125,7 @@ void BattleNetSession::disarmHideRule() {
     if (!m_ruleArmed)
         return;
     m_ruleArmed = false;
-    const bool off = Hyprland::eval("if omalaunch_rule then omalaunch_rule:set_enabled(false) end");
+    const bool off = Hyprland::eval("if omalaunch_bnet_rule then omalaunch_bnet_rule:set_enabled(false) end");
     qCInfo(lcBattleNet) << "hide rule disarmed" << (off ? "ok" : "FAILED");
 }
 
@@ -112,12 +150,23 @@ void BattleNetSession::hideClientWindow() {
 
 bool BattleNetSession::startClient(const QStringList &arguments) {
     QProcess process;
-    process.setProgram(m_settings.runtime);
-    process.setArguments(QStringList{"--verb=run", "--", m_settings.proton + "/proton", "run", m_settings.exe}
-                         + arguments);
     auto environment = QProcessEnvironment::systemEnvironment();
-    environment.insert("STEAM_COMPAT_CLIENT_INSTALL_PATH", m_settings.steamRoot);
-    environment.insert("STEAM_COMPAT_DATA_PATH", m_settings.prefix);
+    if (m_settings.umu) {
+        // The way Omarchy's own launcher runs it.
+        process.setProgram("umu-run");
+        process.setArguments(QStringList{m_settings.exe} + arguments);
+        const QString current = proton();
+        environment.insert("WINEPREFIX", m_settings.prefix);
+        environment.insert("PROTONPATH", current.isEmpty() ? QStringLiteral("GE-Proton") : current);
+        environment.insert("GAMEID", "umu-battlenet");
+        environment.insert("PROTON_VERB", "run");
+    } else {
+        process.setProgram(m_settings.runtime);
+        process.setArguments(QStringList{"--verb=run", "--", m_settings.proton + "/proton", "run", m_settings.exe}
+                             + arguments);
+        environment.insert("STEAM_COMPAT_CLIENT_INSTALL_PATH", m_settings.steamRoot);
+        environment.insert("STEAM_COMPAT_DATA_PATH", m_settings.prefix);
+    }
     process.setProcessEnvironment(environment);
     // Battle.net is noisy and outlives this call, so its output goes nowhere.
     process.setStandardOutputFile(QProcess::nullDevice());
@@ -187,7 +236,7 @@ BattleNetSession::UpdateState BattleNetSession::updateState() const {
     QFile file(m_logPath);
     if (m_logPath.isEmpty() || !file.open(QIODevice::ReadOnly))
         return {};
-    return parseUpdate(file.readAll(), m_product);
+    return parseUpdate(file.readAll(), m_updateId);
 }
 
 // Moves the Battle.net window back into view. Used when something failed, so
@@ -224,7 +273,7 @@ void BattleNetSession::writeSession(qint64 keepUntil) const {
         return;
     QDir().mkpath(m_settings.stateDir);
     QFile file(sessionPath());
-    QJsonObject session{{"name", m_name}, {"process", m_process}};
+    QJsonObject session{{"name", m_name}, {"process", m_process}, {"folder", m_folder}};
     if (keepUntil > 0)
         session.insert("keepUntil", keepUntil);  // seconds since the epoch
     if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -247,13 +296,14 @@ void BattleNetSession::recover() {
     m_ruleArmed = true;
     disarmHideRule();
     qCInfo(lcBattleNet) << "found a session file from an earlier run:" << session.value("name").toString();
-    if (!processRunning("Battle.net.exe")) {
+    if (!clientRunning()) {
         qCInfo(lcBattleNet) << "Battle.net is not running; removed the stale session file";
         clearSession();
         return;
     }
     m_name = session.value("name").toString();
     m_process = session.value("process").toString();
+    m_folder = session.value("folder").toString();
     m_startedClient = true;
     // An earlier run that was killed while it kept Battle.net for later: keep
     // it for the time that is left, or stop it if that has passed.
@@ -271,7 +321,7 @@ void BattleNetSession::recover() {
         }
         return;
     }
-    if (!m_process.isEmpty() && processRunning(m_process)) {
+    if (gameRunning()) {
         emit status(tr("%1 is running").arg(m_name));
         setState(Playing);
         m_timer.start();
@@ -291,6 +341,10 @@ bool BattleNetSession::openClient() {
         emit status(problem);
         return false;
     }
+    if (otherClientRunning()) {
+        emit status(tr("A Battle.net from another setup is running. Quit it first."));
+        return false;
+    }
     if (m_state == Keeping) {
         qCInfo(lcBattleNet) << "the kept Battle.net is opened by hand; it is not stopped by this app any more";
         m_keepTimer.stop();
@@ -298,8 +352,13 @@ bool BattleNetSession::openClient() {
         setState(Idle);
     }
     m_startedClient = false;
-    if (!processRunning("Battle.net.exe")) {
+    if (!clientRunning()) {
         qCInfo(lcBattleNet) << "opening Battle.net";
+        // Omarchy's launcher also matches Battle.net's text size to the screen.
+        if (m_settings.umu && BattleNet::samePrefix(m_settings.prefix, QDir::homePath() + "/Games/battlenet")
+            && !QStandardPaths::findExecutable("omarchy-launch-battlenet").isEmpty()
+            && QProcess::startDetached("omarchy-launch-battlenet", {}))
+            return true;
         if (startClient({}))
             return true;
         emit status(tr("Could not start Battle.net"));
@@ -323,14 +382,19 @@ bool BattleNetSession::openClient() {
     return true;
 }
 
-bool BattleNetSession::launch(const QString &name, const QString &product, const QString &process) {
+bool BattleNetSession::launch(const QString &name, const QString &product, const QString &process,
+                              const QString &folder, const QString &updateId) {
     if (busy())
         return false;
     if (const QString problem = missingPiece(); !problem.isEmpty()) {
         emit status(problem);
         return false;
     }
-    if (product.isEmpty() || process.isEmpty()) {
+    if (otherClientRunning()) {
+        emit status(tr("A Battle.net from another setup is running. Quit it first."));
+        return false;
+    }
+    if (product.isEmpty() || (process.isEmpty() && folder.isEmpty())) {
         emit status(tr("%1 needs a product and a process in games.toml").arg(name));
         return false;
     }
@@ -339,6 +403,8 @@ bool BattleNetSession::launch(const QString &name, const QString &product, const
     m_name = name;
     m_product = product;
     m_process = process;
+    m_folder = folder;
+    m_updateId = updateId.isEmpty() ? product : updateId;
     m_startedAt = QDateTime::currentDateTime();
     // A Battle.net this app kept running after the last game is still ours to stop.
     const bool wasKept = m_state == Keeping;
@@ -346,7 +412,7 @@ bool BattleNetSession::launch(const QString &name, const QString &product, const
         m_keepTimer.stop();
         clearSession();
     }
-    const bool running = processRunning("Battle.net.exe");
+    const bool running = clientRunning();
     m_startedClient = !running || wasKept;
     m_freshClient = !running;
     qCInfo(lcBattleNet) << (!running ? "Battle.net is not running; starting it"
@@ -393,7 +459,7 @@ void BattleNetSession::tick() {
         }
         break;
     case WaitingForGame:
-        if (processRunning(m_process)) {
+        if (gameRunning()) {
             emit status(tr("%1 is running").arg(m_name));
             setState(Playing);
             emit playing();
@@ -418,7 +484,7 @@ void BattleNetSession::tick() {
         }
         break;
     case Updating: {
-        if (!processRunning("Battle.net.exe"))
+        if (!clientRunning())
             return finish(tr("Battle.net closed while updating %1").arg(m_name), false);
         const UpdateState update = updateState();
         if (update.running) {
@@ -428,7 +494,7 @@ void BattleNetSession::tick() {
             }
             if (m_waited > UpdateTimeoutSeconds)
                 finish(tr("The update of %1 is taking too long. Battle.net is still open.").arg(m_name), false);
-        } else if (processRunning(m_process)) {
+        } else if (gameRunning()) {
             emit status(tr("%1 is running").arg(m_name));
             setState(Playing);
             emit playing();
@@ -445,8 +511,8 @@ void BattleNetSession::tick() {
         break;
     }
     case Playing:
-        if (!processRunning(m_process)) {
-            if (m_startedClient && m_settings.keepMinutes > 0 && processRunning("Battle.net.exe"))
+        if (!gameRunning()) {
+            if (m_startedClient && m_settings.keepMinutes > 0 && clientRunning())
                 return keepRunning();
             if (m_startedClient)
                 stopPrefix();
@@ -490,12 +556,17 @@ void BattleNetSession::endKeep() {
 // Stops only this prefix's Wine server, which ends Battle.net and everything
 // it started. Killing the Proton wrapper alone leaves them all running.
 void BattleNetSession::stopPrefix() {
+    const QString current = proton();
+    if (current.isEmpty()) {
+        qCWarning(lcBattleNet) << "cannot stop Battle.net: its Proton was not found";
+        return;
+    }
     QProcess process;
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert("WINEPREFIX", m_settings.prefix + "/pfx");
     process.setProcessEnvironment(environment);
     Log::Timer timer("wineserver -k", 1000);
-    process.start(m_settings.proton + "/files/bin/wineserver", {"-k"});
+    process.start(current + "/files/bin/wineserver", {"-k"});
     const bool done = process.waitForFinished(10000);
     qCInfo(lcBattleNet) << "wineserver -k" << (done ? "exit code " + QString::number(process.exitCode()) : "TIMED OUT");
 }
