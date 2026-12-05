@@ -101,7 +101,12 @@ Omalaunch looks in `~/Games/battlenet`, other folders in `~/Games`, Steam's
 Experimental and the Steam Linux Runtime), and at a running Battle.net, which it then
 remembers. The client and the games may be in any folder or drive: Battle.net's own
 records say where. Setups made with plain Wine, without Proton, are not picked up. To
-choose one yourself, use the settings or `games.toml` (below); they come first.
+choose one yourself, use the settings or `games.toml` (below). Omarchy's Battle.net
+in `~/Games/battlenet` comes before one inside Steam, even one named there.
+
+Steam is found through `~/.steam`, so a moved data folder works, as do games in any
+Steam library and the Flatpak version. Heroic is found on `PATH`, through its app
+menu entry (an AppImage in any folder) or as a Flatpak; its games may be anywhere.
 
 ## Epic games through Heroic
 

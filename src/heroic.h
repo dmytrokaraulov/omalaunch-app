@@ -26,6 +26,10 @@ Install locate(const QString &home, const QStringList &searchPaths = {});
 
 // The installed Epic games. A file or entry that cannot be read is logged and
 // skipped.
+// Heroic's program: the one on PATH, else the one an app menu entry starts, such
+// as an AppImage kept in any folder. Empty when there is neither.
+QString findProgram(const QString &home, const QStringList &searchPaths = {});
+
 QList<Game> scan(const QString &configDir);
 
 // Heroic's arguments to start a game without showing its window. A Heroic that

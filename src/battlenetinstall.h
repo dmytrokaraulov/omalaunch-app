@@ -47,7 +47,7 @@ QString prefixOf(const QString &path);
 
 // Looks, in this order: Omarchy's ~/Games/battlenet, the one remembered in
 // stateFile, other folders in ~/Games, the prefix of a running Battle.net, and
-// Steam's compatdata. What is found is remembered, so a Battle.net in an
+// Steam's compatdata. Whatever is outside Steam comes before whatever is in it. What is found is remembered, so a Battle.net in an
 // unusual folder only has to be seen running once.
 Install locate(const QString &home, const QStringList &steamLibraries, const QString &stateFile,
                const QStringList &runningPrefixes);

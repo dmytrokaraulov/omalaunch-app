@@ -9,6 +9,22 @@
 // Finds installed Steam games by reading Steam's own files; nothing is changed.
 namespace SteamScanner {
 
+// Where Steam keeps its data and how it is started.
+struct Install {
+    QString root;           // the folder that holds steamapps/
+    QString program;        // "steam", or flatpak
+    QStringList arguments;  // put before Steam's own
+    bool found() const { return !program.isEmpty(); }
+};
+
+// Follows the links Steam keeps in ~/.steam, so a data folder that was moved is
+// found; then the usual folders, then Flatpak's. searchPaths replaces PATH.
+Install locate(const QString &home, const QStringList &searchPaths = {});
+
+// The first of the libraries that holds this file, such as
+// "common/Proton - Experimental/proton": the folder holding it, or empty.
+QString findInLibraries(const QString &steamRoot, const QString &file);
+
 // Every steamapps folder Steam knows about: the default one plus the extra
 // libraries listed in libraryfolders.vdf. Folders that do not exist (a drive
 // that moved, for example) are skipped.

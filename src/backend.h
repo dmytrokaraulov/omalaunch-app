@@ -14,6 +14,7 @@
 #include "launchwatch.h"
 #include "playhistory.h"
 #include "shops.h"
+#include "steamscanner.h"
 
 // What the window shows and does: the list of installed games, the search
 // text, a status line, and launching a game.
@@ -121,6 +122,8 @@ private:
     QVariantMap shopMark(const QString &id) const;
     void updateShops();
     void findBattleNet(const BattleNetSettings &configured);
+    // The folder of a file under steamapps/common, in whichever library has it.
+    QString steamTool(const QString &file) const;
     void launchHeroic(const Game &game);
     // Starts Heroic with these arguments, its output going nowhere.
     bool startHeroic(const QStringList &arguments);
@@ -140,6 +143,8 @@ private:
     BattleNetSettings m_battlenetSettings;
     BattleNetSettings m_battlenetConfigured;  // only what games.toml says
     bool m_battlenetUmu = false;
+    bool m_battlenetReplaced = false;         // Omarchy's is used instead of the configured one
+    SteamScanner::Install m_steam;
     QString m_status;
     QString m_filter;
     QVariantList m_stores;

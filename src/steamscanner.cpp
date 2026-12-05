@@ -7,6 +7,7 @@
 #include <QMap>
 #include <QRegularExpression>
 #include <QSet>
+#include <QStandardPaths>
 
 namespace {
 
@@ -127,6 +128,37 @@ QHash<QString, qint64> SteamScanner::lastPlayed(const QString &steamRoot) {
         }
     }
     return times;
+}
+
+SteamScanner::Install SteamScanner::locate(const QString &home, const QStringList &searchPaths) {
+    QStringList roots{home + "/.steam/root", home + "/.steam/steam"};
+    const QString data = qEnvironmentVariable("XDG_DATA_HOME");
+    if (home == QDir::homePath() && data.startsWith('/'))
+        roots << data + "/Steam";
+    roots << home + "/.local/share/Steam" << home + "/.steam/debian-installation";
+    auto existing = [](const QStringList &candidates) {
+        for (const QString &root : candidates)
+            if (QFileInfo(root + "/steamapps").isDir())
+                return QFileInfo(root).canonicalFilePath();
+        return QString();
+    };
+    const QString native = existing(roots);
+    const QString program = QStandardPaths::findExecutable("steam", searchPaths);
+    if (!program.isEmpty() && !native.isEmpty())
+        return {native, program, {}};
+    const QString flatpakRoot = existing({home + "/.var/app/com.valvesoftware.Steam/.local/share/Steam"});
+    const QString flatpak = QStandardPaths::findExecutable("flatpak", searchPaths);
+    if (!flatpakRoot.isEmpty() && !flatpak.isEmpty())
+        return {flatpakRoot, flatpak, {"run", "com.valvesoftware.Steam"}};
+    // Installed and never started, or games to show without the program.
+    return {native.isEmpty() ? home + "/.local/share/Steam" : native, program, {}};
+}
+
+QString SteamScanner::findInLibraries(const QString &steamRoot, const QString &file) {
+    for (const QString &library : libraryDirectories(steamRoot))
+        if (QFileInfo::exists(library + "/" + file))
+            return QFileInfo(library + "/" + file).absolutePath();
+    return {};
 }
 
 QStringList SteamScanner::libraryDirectories(const QString &steamRoot) {

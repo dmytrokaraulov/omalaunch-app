@@ -6,6 +6,8 @@
 #include <QFileInfo>
 #include <QHash>
 
+#include <algorithm>
+
 #include "logging.h"
 #include "processes.h"
 
@@ -172,6 +174,7 @@ Install locate(const QString &home, const QStringList &steamLibraries, const QSt
         for (const QString &id : compat.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
             candidates << compat.filePath(id);
     }
+    std::stable_partition(candidates.begin(), candidates.end(), [](const QString &prefix) { return !inSteam(prefix); });
     for (const QString &prefix : std::as_const(candidates)) {
         const Install install = inspect(prefix);
         if (!install.found())

@@ -21,6 +21,7 @@
 #include "osd.h"
 #include "playhistory.h"
 #include "battlenetinstall.h"
+#include <QScopeGuard>
 #include "processes.h"
 #include "shops.h"
 #include "steamscanner.h"
@@ -629,6 +630,73 @@ private slots:
         QVERIFY(BattleNet::locate(home.path(), {}, home.path() + "/state2", {elsewhere}).found());
         QVERIFY(BattleNet::locate(home.path(), {}, home.path() + "/state2", {}).found());
         QVERIFY(BattleNet::parseProducts("\x0a\xff\xff garbage").isEmpty());
+    }
+
+    void steamAndHeroicAreFoundWhereverTheyAre()
+    {
+        QTemporaryDir home;
+        const QString bin = home.path() + "/bin";
+        auto program = [](const QString &path) {
+            write(path, "#!/bin/sh\n");
+            QVERIFY(QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        };
+        program(bin + "/steam");
+        // Steam's data moved to another folder, which ~/.steam/root points at.
+        const QString moved = home.path() + "/disk/Steam";
+        const QString second = home.path() + "/disk2/Library";
+        write(moved + "/steamapps/libraryfolders.vdf", ("\"libraryfolders\"\n{\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"" + second + "\"\n\t}\n}\n").toUtf8());
+        write(second + "/steamapps/common/Proton - Experimental/proton", "x");
+        QVERIFY(QDir().mkpath(home.path() + "/.steam"));
+        QVERIFY(QFile::link(moved, home.path() + "/.steam/root"));
+        const auto steam = SteamScanner::locate(home.path(), {bin});
+        QVERIFY(steam.found());
+        QCOMPARE(steam.root, QFileInfo(moved).canonicalFilePath());
+        QVERIFY(SteamScanner::findInLibraries(steam.root, "common/Proton - Experimental/proton").contains("disk2"));
+        QVERIFY(!SteamScanner::locate(home.path(), {home.path() + "/nothing"}).found());
+
+        // Heroic as an AppImage that only an app menu entry knows about.
+        QVERIFY(Heroic::findProgram(home.path(), {bin}).isEmpty());
+        const QString appImage = home.path() + "/My Apps/Heroic-2.0.AppImage";
+        program(appImage);
+        write(home.path() + "/.local/share/applications/heroic.desktop",
+              ("[Desktop Entry]\nExec=env A=1 \"" + appImage + "\" %U\n").toUtf8());
+        QCOMPARE(Heroic::findProgram(home.path(), {bin}), appImage);
+    }
+
+    void omarchyBattleNetComesBeforeASteamOne()
+    {
+        auto bytes = [](int number, const QByteArray &value) {
+            QByteArray out;
+            out.append(char(number << 3 | 2));
+            out.append(char(value.size()));
+            return out + value;
+        };
+        QTemporaryDir home;
+        auto make = [&](const QString &prefix) {
+            write(prefix + "/pfx/drive_c/BN/Battle.net.exe", "x");
+            write(prefix + "/pfx/drive_c/ProgramData/Battle.net/Agent/product.db",
+                  bytes(1, bytes(1, "battle.net") + bytes(3, bytes(1, "C:/BN"))));
+            write(prefix + "/config_info", "11\n");
+        };
+        const QString inSteam = home.path() + "/.local/share/Steam/steamapps/compatdata/7";
+        const QString omarchy = home.path() + "/Games/battlenet";
+        make(inSteam);
+        write(home.path() + "/.config/omalaunch/games.toml", ("[battlenet]\nprefix = \"" + inSteam + "\"\n").toUtf8());
+        const QString umu = home.path() + "/bin/umu-run";
+        write(umu, "#!/bin/sh\n");
+        QVERIFY(QFile::setPermissions(umu, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", (home.path() + "/bin:").toUtf8() + path);
+        const auto restore = qScopeGuard([path] { qputenv("PATH", path); });
+
+        Backend only(home.path());
+        QCOMPARE(only.settings().value("usedPrefix").toString(), inSteam);
+        make(omarchy);
+        Backend both(home.path());
+        QCOMPARE(both.settings().value("usedPrefix").toString(), omarchy);
+        QVERIFY(both.settings().value("replaced").toBool());
+        // And without anything in games.toml.
+        QCOMPARE(BattleNet::locate(home.path(), {home.path() + "/.local/share/Steam/steamapps"}, {}, {}).prefix, omarchy);
     }
 
     void aGameIsSeenByItsWindowsFolder()

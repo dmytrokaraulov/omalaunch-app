@@ -129,7 +129,8 @@ ApplicationWindow {
         Label {
             Layout.fillWidth: true
             elide: Text.ElideMiddle
-            text: win.values.exeFound ? (win.values.exe ? qsTr("Found") : qsTr("Found: %1").arg(win.values.usedExe))
+            text: win.values.replaced ? qsTr("Omarchy's Battle.net is used instead of the Steam one")
+                  : win.values.exeFound ? (win.values.exe ? qsTr("Found") : qsTr("Found: %1").arg(win.values.usedExe))
                                       : (win.values.exe ? qsTr("Not found at this path") : qsTr("No installed Battle.net found"))
             color: win.values.exeFound ? theme.subtle : Material.color(Material.Orange)
             font.pixelSize: 12
@@ -154,7 +155,8 @@ ApplicationWindow {
         Label {
             Layout.fillWidth: true
             elide: Text.ElideMiddle
-            text: win.values.prefixFound ? (win.values.prefix ? qsTr("Found") : qsTr("Found: %1").arg(win.values.usedPrefix))
+            text: win.values.replaced ? qsTr("Using: %1").arg(win.values.usedPrefix)
+                  : win.values.prefixFound ? (win.values.prefix ? qsTr("Found") : qsTr("Found: %1").arg(win.values.usedPrefix))
                                          : (win.values.prefix ? qsTr("No pfx folder at this path") : qsTr("No Wine prefix found"))
             color: win.values.prefixFound ? theme.subtle : Material.color(Material.Orange)
             font.pixelSize: 12

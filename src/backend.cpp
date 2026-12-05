@@ -188,7 +188,7 @@ void Backend::updateStores() {
         store.insert("name", name);
         stores.append(store);
     };
-    if (!QStandardPaths::findExecutable("steam").isEmpty())
+    if (m_steam.found())
         add("steam", "Steam");
     if (!m_battlenetSettings.exe.isEmpty() && QFileInfo::exists(m_battlenetSettings.exe))
         add("battlenet", "Battle.net");
@@ -207,7 +207,7 @@ void Backend::openStore(const QString &id) {
         // the Proton helper service, so one is never started next to it.
         const QStringList arguments = Processes::countByProgram("/ubuntu12_32/steam") > 0
             ? QStringList{"-ifrunning", "steam://open/main"} : QStringList{};
-        if (QProcess::startDetached("steam", arguments))
+        if (QProcess::startDetached(m_steam.program, m_steam.arguments + arguments))
             emit launched(false);
         else
             setStatus(tr("Could not start Steam"));
@@ -230,6 +230,7 @@ QVariantMap Backend::settings() const {
         {"prefix", m_battlenetConfigured.prefix},
         {"usedExe", m_battlenetSettings.exe},
         {"usedPrefix", m_battlenetSettings.prefix},
+        {"replaced", m_battlenetReplaced},
         {"keepMinutes", m_battlenetSettings.keepMinutes},
         {"onlineCovers", m_onlineCovers},
         {"exeFound", !m_battlenetSettings.exe.isEmpty() && QFileInfo::exists(m_battlenetSettings.exe)},
@@ -299,6 +300,8 @@ void Backend::note(const QString &text) {
 
 void Backend::reload() {
     Log::Timer total("reload everything", 300);
+    m_steam = SteamScanner::locate(m_home);
+    m_steamRoot = m_steam.root;
     QList<Game> games;
     {
         Log::Timer timer("scan steam");
@@ -343,7 +346,7 @@ void Backend::reload() {
     // A Heroic that has never been started has no settings yet; it can still
     // be opened.
     if (!m_heroic.found())
-        m_heroic.program = QStandardPaths::findExecutable("heroic");
+        m_heroic.program = Heroic::findProgram(m_home);
     if (!m_heroicEnabled) {
         qCInfo(lcScan) << "heroic: turned off in games.toml";
     } else if (!m_heroic.found()) {
@@ -359,15 +362,14 @@ void Backend::reload() {
     }
 
     // Defaults come from Steam's folders, where Proton and its runtime live.
-    const QString common = m_steamRoot + "/steamapps/common";
     BattleNetSession::Settings settings{m_battlenetSettings.exe, m_battlenetSettings.prefix,
                                         m_battlenetSettings.proton, m_battlenetSettings.runtime, m_steamRoot,
                                         m_home + "/.local/state/omalaunch"};
     settings.umu = m_battlenetUmu;
     if (settings.proton.isEmpty() && !settings.umu)
-        settings.proton = common + "/Proton - Experimental";
+        settings.proton = steamTool("Proton - Experimental/proton");
     if (settings.runtime.isEmpty())
-        settings.runtime = common + "/SteamLinuxRuntime_4/_v2-entry-point";
+        settings.runtime = steamTool("SteamLinuxRuntime_4/_v2-entry-point") + "/_v2-entry-point";
     settings.keepMinutes = m_battlenetSettings.keepMinutes;
     m_battlenet.configure(settings);
 
@@ -394,6 +396,12 @@ void Backend::reload() {
     updateShops();
 }
 
+QString Backend::steamTool(const QString &file) const {
+    const QString found = SteamScanner::findInLibraries(m_steamRoot, "common/" + file);
+    // Where it would be, so a message about a missing file names a real place.
+    return found.isEmpty() ? QFileInfo(m_steamRoot + "/steamapps/common/" + file).path() : found;
+}
+
 void Backend::findBattleNet(const BattleNetSettings &configured) {
     m_battlenetConfigured = configured;
     m_battlenetSettings = configured;
@@ -415,7 +423,10 @@ void Backend::findBattleNet(const BattleNetSettings &configured) {
         if (m_battlenetUmu)
             used.proton = BattleNet::protonOf(used.prefix);
     } else {
-        const BattleNet::Install found = BattleNet::locate(m_home, SteamScanner::libraryDirectories(m_steamRoot),
+        // A Flatpak Steam's runtime cannot be run from outside it.
+        const QStringList libraries = m_steam.arguments.isEmpty() ? SteamScanner::libraryDirectories(m_steamRoot)
+                                                                  : QStringList{};
+        const BattleNet::Install found = BattleNet::locate(m_home, libraries,
                                                            m_home + "/.local/state/omalaunch/battlenet-prefix",
                                                            BattleNet::runningPrefixes());
         used.exe = found.exe;
@@ -424,13 +435,25 @@ void Backend::findBattleNet(const BattleNetSettings &configured) {
         if (used.proton.isEmpty())
             used.proton = found.proton;
     }
+    // Omarchy's own Battle.net comes before one inside Steam, even one the
+    // settings name. A folder outside Steam named there still wins.
+    m_battlenetReplaced = false;
+    if (BattleNet::inSteam(used.prefix) && !QStandardPaths::findExecutable("umu-run").isEmpty()) {
+        const BattleNet::Install omarchy = BattleNet::inspect(m_home + "/Games/battlenet");
+        if (omarchy.found()) {
+            qCInfo(lcScan).noquote() << "battle.net: using Omarchy's instead of the one in Steam" << used.prefix;
+            used = BattleNetSettings{omarchy.exe, omarchy.prefix, omarchy.proton, {}, configured.keepMinutes};
+            m_battlenetUmu = true;
+            m_battlenetReplaced = true;
+        }
+    }
     qCInfo(lcScan).noquote() << "battle.net:" << (used.exe.isEmpty() ? "none found" : used.exe)
                              << "| prefix" << used.prefix << (m_battlenetUmu ? "| umu" : "| steam runtime");
 }
 
 void Backend::updateShops() {
     Shops::State state;
-    state.steamInstalled = !QStandardPaths::findExecutable("steam").isEmpty();
+    state.steamInstalled = m_steam.found();
     state.heroicInstalled = m_heroic.found();
     state.heroicEnabled = m_heroicEnabled;
     state.battlenetNamed = !m_battlenetConfigured.exe.isEmpty() || !m_battlenetConfigured.prefix.isEmpty();
@@ -440,11 +463,11 @@ void Backend::updateShops() {
     if (m_battlenetUmu) {
         state.battlenetRunner = !QStandardPaths::findExecutable("umu-run").isEmpty();
     } else {
-        const QString common = m_steamRoot + "/steamapps/common";
-        const QString proton = m_battlenetSettings.proton.isEmpty() ? common + "/Proton - Experimental"
+        const QString proton = m_battlenetSettings.proton.isEmpty() ? steamTool("Proton - Experimental/proton")
                                                                     : m_battlenetSettings.proton;
-        const QString runtime = m_battlenetSettings.runtime.isEmpty() ? common + "/SteamLinuxRuntime_4/_v2-entry-point"
-                                                                      : m_battlenetSettings.runtime;
+        const QString runtime = m_battlenetSettings.runtime.isEmpty()
+                                    ? steamTool("SteamLinuxRuntime_4/_v2-entry-point") + "/_v2-entry-point"
+                                    : m_battlenetSettings.runtime;
         state.battlenetRunner = QFileInfo::exists(proton + "/proton") && QFileInfo::exists(runtime);
     }
     for (const auto &game : std::as_const(m_games)) {
@@ -526,7 +549,7 @@ void Backend::launch(int row) {
         const QStringList arguments = SteamScanner::launchArguments(game->steamAppId, clients);
         if (clients > 1)
             qCWarning(lcApp) << clients << "Steam clients are running; close them all and start one";
-        const bool started = QProcess::startDetached("steam", arguments);
+        const bool started = m_steam.found() && QProcess::startDetached(m_steam.program, m_steam.arguments + arguments);
         qCInfo(lcApp) << "steam clients running:" << clients << "| steam" << arguments
                       << (started ? "started" : "FAILED to start");
         if (started) {

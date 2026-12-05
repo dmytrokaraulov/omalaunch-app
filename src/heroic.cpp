@@ -1,11 +1,13 @@
 #include "heroic.h"
 
 #include <QCryptographicHash>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -51,10 +53,41 @@ QHash<QString, QString> coverAddresses(const QString &configDir) {
 
 }
 
+QString findProgram(const QString &home, const QStringList &searchPaths) {
+    const QString onPath = QStandardPaths::findExecutable("heroic", searchPaths);
+    if (!onPath.isEmpty())
+        return onPath;
+    QStringList folders{home + "/.local/share/applications"};
+    if (searchPaths.isEmpty())
+        folders << "/usr/local/share/applications" << "/usr/share/applications";
+    for (const QString &folder : std::as_const(folders)) {
+        const QDir entries(folder);
+        for (const QString &name : entries.entryList({"*.desktop"}, QDir::Files)) {
+            QFile file(entries.filePath(name));
+            if (!file.open(QIODevice::ReadOnly))
+                continue;
+            for (const QByteArray &line : file.read(64 * 1024).split('\n')) {
+                if (!line.startsWith("Exec="))
+                    continue;
+                for (const QString &part : QProcess::splitCommand(QString::fromUtf8(line.mid(5)))) {
+                    const QFileInfo program(part);
+                    if (program.isAbsolute() && program.isFile() && program.isExecutable()
+                        && program.fileName().startsWith("heroic", Qt::CaseInsensitive))
+                        return program.filePath();
+                }
+            }
+        }
+    }
+    return {};
+}
+
 Install locate(const QString &home, const QStringList &searchPaths) {
-    const QString native = home + "/.config/heroic";
+    QString native = home + "/.config/heroic";
+    const QString config = qEnvironmentVariable("XDG_CONFIG_HOME");
+    if (home == QDir::homePath() && config.startsWith('/'))
+        native = config + "/heroic";
     if (QFileInfo(native).isDir()) {
-        const QString program = QStandardPaths::findExecutable("heroic", searchPaths);
+        const QString program = findProgram(home, searchPaths);
         if (!program.isEmpty())
             return {native, program, {}};
     }
