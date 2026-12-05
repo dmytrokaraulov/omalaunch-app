@@ -84,14 +84,16 @@ FocusScope {
                 radius: theme.radius
                 color: Qt.alpha(theme.foreground, 0.04)
                 RowLayout {
-                    anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
-                    spacing: 12
+                    anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                    spacing: 14
                     // Drawn like the buttons in the bottom bar: a glyph in the
                     // theme's text color, else the icon theme's picture, else
                     // the shop's first letter.
                     Item {
-                        implicitWidth: 28
-                        implicitHeight: 28
+                        // As tall as the name and status beside it, so the room
+                        // above and below matches the room to the left.
+                        implicitWidth: 32
+                        implicitHeight: 32
                         readonly property bool hasGlyph: row.modelData.glyph !== ""
                         readonly property bool hasIcon: !hasGlyph && row.modelData.icon !== ""
                         Label {
@@ -99,7 +101,7 @@ FocusScope {
                             visible: !parent.hasIcon
                             text: parent.hasGlyph ? row.modelData.glyph : row.modelData.name.charAt(0)
                             font.family: parent.hasGlyph ? backend.glyphFont : "monospace"
-                            font.pixelSize: parent.hasGlyph ? 22 : 16
+                            font.pixelSize: parent.hasGlyph ? 32 : 20
                         }
                         ToolButton {
                             anchors.fill: parent
@@ -109,8 +111,8 @@ FocusScope {
                             background: null
                             display: AbstractButton.IconOnly
                             icon.name: row.modelData.icon
-                            icon.width: 24
-                            icon.height: 24
+                            icon.width: 30
+                            icon.height: 30
                             icon.color: "transparent"
                         }
                     }
