@@ -101,7 +101,8 @@ Omalaunch looks in `~/Games/battlenet`, other folders in `~/Games`, Steam's
 Experimental and the Steam Linux Runtime), and at a running Battle.net, which it then
 remembers. The client and the games may be in any folder or drive: Battle.net's own
 records say where. Setups made with plain Wine, without Proton, are not picked up. To
-choose one yourself, use the settings or `games.toml` (below). Omarchy's Battle.net
+choose one yourself, name it in `games.toml` (below); a path there that no longer
+exists is ignored. Omarchy's Battle.net
 in `~/Games/battlenet` comes before one inside Steam, even one named there.
 
 Steam is found through `~/.steam`, so a moved data folder works, as do games in any
@@ -134,9 +135,9 @@ games it knows are listed on their own too; for anything else, copy
 `examples/games.toml` to `~/.config/omalaunch/games.toml` and edit it:
 
 ```toml
-[battlenet]
+[battlenet]                 # only for a Battle.net that is not found by itself
 exe    = "/path/to/Battle.net.exe"
-prefix = "~/.local/share/Steam/steamapps/compatdata/<id>"   # the folder that holds pfx/
+prefix = "/path/to/its/prefix"      # the folder that holds pfx/
 
 [[game]]
 name    = "World of Warcraft"

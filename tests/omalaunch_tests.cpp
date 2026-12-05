@@ -334,18 +334,14 @@ private slots:
         const QString config = home.path() + "/.config/omalaunch/games.toml";
         write(config, "# mine\n[battlenet]\nexe = \"/old.exe\"\n[[game]]\nname = \"WoW\"\nproduct = \"WoWF\"\nprocess = \"Wow.exe\"\n");
         Backend backend(home.path());
-        QCOMPARE(backend.settings().value("exe").toString(), QString("/old.exe"));
-        QVERIFY(!backend.settings().value("exeFound").toBool());
         QVERIFY(backend.settings().value("onlineCovers").toBool());
 
         QSignalSpy changed(&backend, &Backend::settingsChanged);
         QVERIFY(backend.setSetting("battlenet.keep_running", 30));
         QVERIFY(backend.setSetting("covers.online", false));
-        QVERIFY(backend.setSetting("battlenet.exe", "/new/Battle.net.exe"));
-        QCOMPARE(changed.count(), 3);
+        QCOMPARE(changed.count(), 2);
         QCOMPARE(backend.settings().value("keepMinutes").toInt(), 30);
         QVERIFY(!backend.settings().value("onlineCovers").toBool());
-        QCOMPARE(backend.settings().value("exe").toString(), QString("/new/Battle.net.exe"));
 
         QFile file(config);
         QVERIFY(file.open(QIODevice::ReadOnly));
@@ -357,7 +353,8 @@ private slots:
         QVERIFY(QString::fromUtf8(backup.readAll()).contains("exe = \"/old.exe\""));
 
         // Values that cannot be written are refused and change nothing.
-        QVERIFY(!backend.setSetting("battlenet.exe", "bad\"quote"));
+        // Where Battle.net is, is not a setting of the app.
+        QVERIFY(!backend.setSetting("battlenet.exe", "/new/Battle.net.exe"));
         QVERIFY(!backend.setSetting("nope.key", 1));
         QVERIFY(backend.setSetting("battlenet.keep_running", 99999));
         QCOMPARE(backend.settings().value("keepMinutes").toInt(), 240);
@@ -690,11 +687,14 @@ private slots:
         const auto restore = qScopeGuard([path] { qputenv("PATH", path); });
 
         Backend only(home.path());
-        QCOMPARE(only.settings().value("usedPrefix").toString(), inSteam);
+        QCOMPARE(only.settings().value("battlenetPrefix").toString(), inSteam);
         make(omarchy);
         Backend both(home.path());
-        QCOMPARE(both.settings().value("usedPrefix").toString(), omarchy);
-        QVERIFY(both.settings().value("replaced").toBool());
+        QCOMPARE(both.settings().value("battlenetPrefix").toString(), omarchy);
+        // A path in games.toml that no longer exists does not get in the way.
+        write(home.path() + "/.config/omalaunch/games.toml", "[battlenet]\nexe = \"/gone/Battle.net.exe\"\n");
+        Backend stale(home.path());
+        QCOMPARE(stale.settings().value("battlenetPrefix").toString(), omarchy);
         // And without anything in games.toml.
         QCOMPARE(BattleNet::locate(home.path(), {home.path() + "/.local/share/Steam/steamapps"}, {}, {}).prefix, omarchy);
     }
@@ -760,7 +760,7 @@ private slots:
         QCOMPARE(find(shops, "battlenet").value("action").toString(), QString("install"));
         nothing.installer = false;
         QVERIFY(find(Shops::describe(nothing), "steam").value("action").toString().isEmpty());
-        QCOMPARE(find(Shops::describe(nothing), "battlenet").value("action").toString(), QString("settings"));
+        QVERIFY(find(Shops::describe(nothing), "battlenet").value("action").toString().isEmpty());
 
         Shops::State some;
         some.steamInstalled = some.heroicInstalled = true;

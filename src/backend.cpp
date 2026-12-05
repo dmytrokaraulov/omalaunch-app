@@ -226,15 +226,10 @@ void Backend::openStore(const QString &id) {
 
 QVariantMap Backend::settings() const {
     return {
-        {"exe", m_battlenetConfigured.exe},
-        {"prefix", m_battlenetConfigured.prefix},
-        {"usedExe", m_battlenetSettings.exe},
-        {"usedPrefix", m_battlenetSettings.prefix},
-        {"replaced", m_battlenetReplaced},
+        // Empty when there is none.
+        {"battlenetPrefix", QFileInfo::exists(m_battlenetSettings.exe) ? m_battlenetSettings.prefix : QString()},
         {"keepMinutes", m_battlenetSettings.keepMinutes},
         {"onlineCovers", m_onlineCovers},
-        {"exeFound", !m_battlenetSettings.exe.isEmpty() && QFileInfo::exists(m_battlenetSettings.exe)},
-        {"prefixFound", !m_battlenetSettings.prefix.isEmpty() && QFileInfo::exists(m_battlenetSettings.prefix + "/pfx")},
         {"heroicEnabled", m_heroicEnabled},
         {"heroicFound", m_heroic.found()},
         {"configPath", m_configPath},
@@ -243,14 +238,7 @@ QVariantMap Backend::settings() const {
 
 bool Backend::setSetting(const QString &key, const QVariant &value) {
     QString section, name, raw;
-    if (key == "battlenet.exe" || key == "battlenet.prefix") {
-        const QString text = value.toString().trimmed();
-        if (!ConfigEditor::quotable(text))
-            return false;
-        section = "battlenet";
-        name = key.mid(QString("battlenet.").size());
-        raw = ConfigEditor::quote(text);
-    } else if (key == "battlenet.keep_running") {
+    if (key == "battlenet.keep_running") {
         section = "battlenet";
         name = "keep_running";
         raw = QString::number(qBound(0, value.toInt(), 240));
@@ -406,9 +394,10 @@ void Backend::findBattleNet(const BattleNetSettings &configured) {
     m_battlenetConfigured = configured;
     m_battlenetSettings = configured;
     BattleNetSettings &used = m_battlenetSettings;
-    if (!configured.exe.isEmpty() || !configured.prefix.isEmpty()) {
-        // games.toml decides. One of the two paths is enough: the other is
-        // worked out, and a folder will do where a file is expected.
+    const bool named = !configured.exe.isEmpty() || !configured.prefix.isEmpty();
+    if (named) {
+        // One of the two paths is enough: the other is worked out, and a
+        // folder will do where a file is expected.
         if (QFileInfo(used.exe).isDir())
             used.exe += "/Battle.net.exe";
         if (used.prefix.isEmpty() || !QFileInfo::exists(used.prefix + "/pfx")) {
@@ -422,7 +411,14 @@ void Backend::findBattleNet(const BattleNetSettings &configured) {
                          && used.runtime.isEmpty() && !QStandardPaths::findExecutable("umu-run").isEmpty();
         if (m_battlenetUmu)
             used.proton = BattleNet::protonOf(used.prefix);
-    } else {
+    }
+    // Without a setup in games.toml, or with one that is gone, look for it.
+    if (!named || !QFileInfo::exists(used.exe)) {
+        if (named) {
+            qCInfo(lcScan) << "battle.net: not found where games.toml says; looking for an installed one";
+            used = BattleNetSettings{};
+            used.keepMinutes = configured.keepMinutes;
+        }
         // A Flatpak Steam's runtime cannot be run from outside it.
         const QStringList libraries = m_steam.arguments.isEmpty() ? SteamScanner::libraryDirectories(m_steamRoot)
                                                                   : QStringList{};
@@ -437,14 +433,12 @@ void Backend::findBattleNet(const BattleNetSettings &configured) {
     }
     // Omarchy's own Battle.net comes before one inside Steam, even one the
     // settings name. A folder outside Steam named there still wins.
-    m_battlenetReplaced = false;
     if (BattleNet::inSteam(used.prefix) && !QStandardPaths::findExecutable("umu-run").isEmpty()) {
         const BattleNet::Install omarchy = BattleNet::inspect(m_home + "/Games/battlenet");
         if (omarchy.found()) {
             qCInfo(lcScan).noquote() << "battle.net: using Omarchy's instead of the one in Steam" << used.prefix;
             used = BattleNetSettings{omarchy.exe, omarchy.prefix, omarchy.proton, {}, configured.keepMinutes};
             m_battlenetUmu = true;
-            m_battlenetReplaced = true;
         }
     }
     qCInfo(lcScan).noquote() << "battle.net:" << (used.exe.isEmpty() ? "none found" : used.exe)

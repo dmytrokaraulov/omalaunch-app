@@ -56,9 +56,9 @@ QVariantList describe(const State &state) {
 
     const QString name = "Battle.net";
     if (!state.battlenetClient && state.battlenetNamed)
-        shops << shop("battlenet", name, text("Not found where the settings say"), false, "settings");
+        shops << shop("battlenet", name, text("Not found where games.toml says"), false, state.installer ? "install" : "");
     else if (!state.battlenetClient)
-        shops << shop("battlenet", name, text("Not installed"), false, state.installer ? "install" : "settings");
+        shops << shop("battlenet", name, text("Not installed"), false, state.installer ? "install" : "");
     else if (!state.battlenetRunner && state.battlenetUmu)
         shops << shop("battlenet", name, text("umu-launcher is missing"), false, state.installer ? "install" : "");
     else if (!state.battlenetRunner)

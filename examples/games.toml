@@ -1,11 +1,13 @@
 # Omalaunch settings. Copy this file to ~/.config/omalaunch/games.toml.
-# Steam games are found automatically; only Battle.net needs setting up here.
+# Steam, Heroic and Battle.net games are found automatically. This file is only
+# for what is not, and for a few options.
 # "~" means your home folder, so this file can move between machines.
 
 [battlenet]
-# The Battle.net client and its Proton prefix (the compatdata folder that holds pfx/).
-exe    = "/path/to/Battle.net.exe"
-prefix = "~/.local/share/Steam/steamapps/compatdata/<id>"
+# Only for a Battle.net that is not found by itself: the client and its Proton prefix
+# (the folder that holds pfx/).
+# exe    = "/path/to/Battle.net.exe"
+# prefix = "/path/to/its/prefix"
 # Optional. Keep Battle.net running, logged in and out of sight, for this many minutes
 # after a game closes, so the next game starts at once (a relog, a crash, another
 # Blizzard game). Default 0: Battle.net stops with the game. It uses memory while kept.
@@ -14,10 +16,11 @@ prefix = "~/.local/share/Steam/steamapps/compatdata/<id>"
 # proton  = "~/.local/share/Steam/steamapps/common/Proton - Experimental"
 # runtime = "~/.local/share/Steam/steamapps/common/SteamLinuxRuntime_4/_v2-entry-point"
 
-[[game]]
-name    = "World of Warcraft"
-product = "WoWF"      # what Battle.net is asked to launch
-process = "Wow.exe"   # watched to know when the game has quit
+# A Battle.net game Omalaunch does not list by itself.
+# [[game]]
+# name    = "World of Warcraft"
+# product = "WoWF"      # what Battle.net is asked to launch
+# process = "Wow.exe"   # watched to know when the game has quit
 
 # Optional. Epic games installed in Heroic are listed on their own; false hides them.
 # [heroic]

@@ -98,7 +98,7 @@ ApplicationWindow {
 
     ColumnLayout {
         id: content
-        // Escape closes the window from whichever field has the keys: it is not a
+        // Escape closes the window from whichever control has the keys: it is not a
         // shortcut, which would clash with the games window's own Escape.
         focus: true
         Keys.onEscapePressed: win.close()
@@ -110,55 +110,13 @@ ApplicationWindow {
         // ---- Battle.net
         Label { text: qsTr("Battle.net"); color: theme.accent; Layout.topMargin: 8 }
 
-        Label { text: qsTr("Client"); color: theme.subtle }
-        TextField {
-            id: exeField
-            objectName: "exeField"
-            Layout.fillWidth: true
-            KeyNavigation.tab: prefixField
-            KeyNavigation.down: prefixField
-            KeyNavigation.backtab: closeButton
-            KeyNavigation.up: closeButton
-            text: win.values.exe
-            placeholderText: qsTr("Found automatically; or path to Battle.net.exe")
-            selectByMouse: true
-            Component.onCompleted: cursorPosition = 0
-            // Leaving a field without changing it writes nothing.
-            onEditingFinished: if (text !== win.values.exe) backend.setSetting("battlenet.exe", text)
-        }
+        // Battle.net is found by itself; this only says where.
         Label {
             Layout.fillWidth: true
             elide: Text.ElideMiddle
-            text: win.values.replaced ? qsTr("Omarchy's Battle.net is used instead of the Steam one")
-                  : win.values.exeFound ? (win.values.exe ? qsTr("Found") : qsTr("Found: %1").arg(win.values.usedExe))
-                                      : (win.values.exe ? qsTr("Not found at this path") : qsTr("No installed Battle.net found"))
-            color: win.values.exeFound ? theme.subtle : Material.color(Material.Orange)
-            font.pixelSize: 12
-        }
-
-        Label { text: qsTr("Wine prefix"); color: theme.subtle; Layout.topMargin: 4 }
-        TextField {
-            id: prefixField
-            objectName: "prefixField"
-            Layout.fillWidth: true
-            KeyNavigation.tab: keepRow
-            KeyNavigation.down: keepRow
-            KeyNavigation.backtab: exeField
-            KeyNavigation.up: exeField
-            text: win.values.prefix
-            placeholderText: qsTr("Found automatically; or the folder with pfx/")
-            selectByMouse: true
-            Component.onCompleted: cursorPosition = 0
-            // Leaving a field without changing it writes nothing.
-            onEditingFinished: if (text !== win.values.prefix) backend.setSetting("battlenet.prefix", text)
-        }
-        Label {
-            Layout.fillWidth: true
-            elide: Text.ElideMiddle
-            text: win.values.replaced ? qsTr("Using: %1").arg(win.values.usedPrefix)
-                  : win.values.prefixFound ? (win.values.prefix ? qsTr("Found") : qsTr("Found: %1").arg(win.values.usedPrefix))
-                                         : (win.values.prefix ? qsTr("No pfx folder at this path") : qsTr("No Wine prefix found"))
-            color: win.values.prefixFound ? theme.subtle : Material.color(Material.Orange)
+            text: win.values.battlenetPrefix ? qsTr("Found in %1").arg(win.values.battlenetPrefix)
+                                             : qsTr("No installed Battle.net found")
+            color: theme.subtle
             font.pixelSize: 12
         }
 
@@ -173,8 +131,8 @@ ApplicationWindow {
             activeFocusOnTab: true
             KeyNavigation.tab: coversRow
             KeyNavigation.down: coversRow
-            KeyNavigation.backtab: prefixField
-            KeyNavigation.up: prefixField
+            KeyNavigation.backtab: closeButton
+            KeyNavigation.up: closeButton
             readonly property int index: Math.max(0, win.keepChoices.indexOf(win.values.keepMinutes))
             function pick(i) {
                 const n = Math.max(0, Math.min(win.keepChoices.length - 1, i))
@@ -307,8 +265,8 @@ ApplicationWindow {
                 implicitWidth: 96
                 implicitHeight: 36
                 activeFocusOnTab: true
-                KeyNavigation.tab: exeField
-                KeyNavigation.down: exeField
+                KeyNavigation.tab: keepRow
+                KeyNavigation.down: keepRow
                 KeyNavigation.backtab: setupButton
                 KeyNavigation.up: setupButton
                 Keys.onReturnPressed: win.close()
@@ -327,7 +285,7 @@ ApplicationWindow {
         }
     }
 
-    // The first field has the keys when the window opens, so Tab and the arrows
+    // The first control has the keys when the window opens, so Tab and the arrows
     // work at once.
-    Component.onCompleted: exeField.forceActiveFocus()
+    Component.onCompleted: keepRow.forceActiveFocus()
 }

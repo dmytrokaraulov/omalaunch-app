@@ -143,7 +143,6 @@ private:
     BattleNetSettings m_battlenetSettings;
     BattleNetSettings m_battlenetConfigured;  // only what games.toml says
     bool m_battlenetUmu = false;
-    bool m_battlenetReplaced = false;         // Omarchy's is used instead of the configured one
     SteamScanner::Install m_steam;
     QString m_status;
     QString m_filter;
