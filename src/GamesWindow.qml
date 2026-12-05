@@ -34,7 +34,7 @@ ApplicationWindow {
             width = fixedWidth
             height = fixedHeight
         }
-        Qt.callLater(function() { grid.positionViewAtIndex(grid.currentIndex, GridView.Contain) })
+        Qt.callLater(grid.reveal)
     }
     onCouchChanged: { backend.note("couch mode " + (couch ? "on" : "off")); applyCouch() }
     title: qsTr("Games")
@@ -326,103 +326,171 @@ ApplicationWindow {
                 }
             }
 
-            GridView {
+            // The games, in rows that are as tall as their longest name needs, as a
+            // CSS flex row would be. GridView gives every cell one height, so this
+            // is a Grid, and it does the keys and the scrolling itself.
+            Flickable {
                 id: grid
                 objectName: "games"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
                 focus: true
-                model: backend.games
-                keyNavigationEnabled: true
                 boundsBehavior: Flickable.StopAtBounds
+                contentWidth: width
+                contentHeight: cards.height
 
+                property int currentIndex: 0
+                readonly property int count: repeater.count
                 // Whole columns that fill the width, so the grid has no ragged edge.
                 readonly property int columns: Math.max(1, Math.floor(width / win.px(200)))
-                cellWidth: Math.floor(width / columns)
-                cellHeight: Math.round(cellWidth * 1.5) + win.px(40)
+                readonly property int cellWidth: Math.floor(width / columns)
+
+                // Bumped when a name's height changes, so the rows measure again.
+                property int measured: 0
+                function nameHeight(row) {
+                    let tallest = 0
+                    for (let i = row * columns; i < Math.min(count, (row + 1) * columns); ++i) {
+                        const card = repeater.itemAt(i)
+                        if (card) tallest = Math.max(tallest, card.nameNeeds)
+                    }
+                    return tallest
+                }
+
+                // Scrolls just far enough for the selected card to be whole.
+                function reveal() {
+                    cards.forceLayout()
+                    const card = repeater.itemAt(currentIndex)
+                    if (!card) return
+                    if (card.y < contentY) contentY = card.y
+                    else if (card.y + card.height > contentY + height) contentY = card.y + card.height - height
+                    contentY = Math.max(0, Math.min(contentY, contentHeight - height))
+                }
+                onCurrentIndexChanged: reveal()
+                onHeightChanged: Qt.callLater(reveal)
+                onContentHeightChanged: Qt.callLater(reveal)
+                function move(by) {
+                    const next = currentIndex + by
+                    if (next >= 0 && next < count) currentIndex = next
+                }
+                Connections {
+                    target: backend.games
+                    function onModelReset() { grid.currentIndex = 0; grid.contentY = 0 }
+                }
 
                 Keys.onReturnPressed: backend.launch(currentIndex)
                 Keys.onSpacePressed: backend.launch(currentIndex)
+                Keys.onLeftPressed: move(-1)
+                Keys.onRightPressed: move(1)
                 // Up from the first row goes to the search box.
-                Keys.onUpPressed: { if (currentIndex < columns) win.goToSearch(); else moveCurrentIndexUp() }
+                Keys.onUpPressed: { if (currentIndex < columns) win.goToSearch(); else move(-columns) }
                 // Down from the last row, where no card is below, goes to the bar.
-                Keys.onDownPressed: { if (count === 0 || currentIndex + columns >= count) win.goToBar(); else moveCurrentIndexDown() }
+                Keys.onDownPressed: { if (count === 0 || currentIndex + columns >= count) win.goToBar(); else move(columns) }
                 // Shift+Tab arrives as Backtab on most keyboards, as Tab with Shift on others.
                 Keys.onTabPressed: (event) => { if (event.modifiers & Qt.ShiftModifier) win.goToSearch(); else win.goToShops() }
                 Keys.onBacktabPressed: win.goToSearch()
 
                 ScrollBar.vertical: ScrollBar {}
 
-                delegate: Item {
-                    id: cell
-                    objectName: "card" + index
-                    required property int index
-                    required property string name
-                    required property string store
-                    required property string cover
+                Grid {
+                    id: cards
+                    columns: grid.columns
 
-                    width: grid.cellWidth
-                    height: grid.cellHeight
+                    Repeater {
+                        id: repeater
+                        model: backend.games
+                        onItemAdded: grid.measured++
+                        onItemRemoved: grid.measured++
 
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: win.px(8)
-                        radius: theme.radius
-                        color: theme.surface
-                        // Thicker in couch mode, to be found from across the room.
-                        border.width: cell.GridView.isCurrentItem && grid.activeFocus ? (win.couch ? win.px(4) : 2) : 0
-                        border.color: theme.accent
+                        delegate: Item {
+                            id: cell
+                            objectName: "card" + index
+                            required property int index
+                            required property string name
+                            required property string store
+                            required property string cover
 
-                        // The cover when Steam has one, otherwise the name's first letter.
-                        Item {
-                            id: art
-                            anchors { top: parent.top; left: parent.left; right: parent.right; margins: win.couch ? win.px(4) : 3 }
-                            height: parent.height - win.px(46)
-                            clip: true
+                            readonly property int gap: win.px(8)      // around the card
+                            readonly property int inset: win.couch ? win.px(4) : 3   // around the picture
+                            readonly property int padding: win.px(10) // above and below the name
+                            readonly property int artHeight: Math.round((width - 2 * (gap + inset)) * 1.5)
+                            readonly property real nameNeeds: title.implicitHeight
+                            onNameNeedsChanged: grid.measured++
+                            readonly property real nameRoom: {
+                                grid.measured
+                                return Math.max(nameNeeds, grid.nameHeight(Math.floor(index / grid.columns)))
+                            }
+                            // Covers are only held for the rows on screen and next to it.
+                            readonly property bool near: y + height > grid.contentY - grid.height
+                                                         && y < grid.contentY + 2 * grid.height
+                            readonly property bool selected: grid.currentIndex === index
+
+                            width: grid.cellWidth
+                            height: 2 * gap + inset + artHeight + 2 * padding + Math.ceil(nameRoom)
 
                             Rectangle {
                                 anchors.fill: parent
-                                color: theme.selection
-                                visible: image.status !== Image.Ready
+                                anchors.margins: cell.gap
+                                radius: theme.radius
+                                color: theme.surface
+                                // Thicker in couch mode, to be found from across the room.
+                                border.width: cell.selected && grid.activeFocus ? (win.couch ? win.px(4) : 2) : 0
+                                border.color: theme.accent
+
+                                // The cover when there is one, otherwise the name's first letter.
+                                Item {
+                                    id: art
+                                    anchors { top: parent.top; left: parent.left; right: parent.right; margins: cell.inset }
+                                    height: cell.artHeight
+                                    clip: true
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        color: theme.selection
+                                        visible: image.status !== Image.Ready
+                                        Label {
+                                            anchors.centerIn: parent
+                                            text: cell.name.charAt(0).toUpperCase()
+                                            font.pixelSize: win.px(64)
+                                            color: theme.subtle
+                                        }
+                                    }
+                                    Image {
+                                        id: image
+                                        anchors.fill: parent
+                                        source: cell.cover && cell.near ? "file://" + cell.cover : ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        sourceSize.width: win.px(400)
+                                    }
+                                }
+
+                                // In the middle of the room under the picture, so there is
+                                // as much space above the name as below it.
                                 Label {
-                                    anchors.centerIn: parent
-                                    text: cell.name.charAt(0).toUpperCase()
-                                    font.pixelSize: win.px(64)
-                                    color: theme.subtle
+                                    id: title
+                                    anchors { left: parent.left; right: parent.right; leftMargin: cell.gap; rightMargin: cell.gap }
+                                    y: art.y + art.height + (parent.height - art.y - art.height - height) / 2
+                                    text: cell.name
+                                    color: theme.foreground
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: 3
+                                    elide: Text.ElideRight
+                                    font.pixelSize: win.px(12)
                                 }
                             }
-                            Image {
-                                id: image
+
+                            MouseArea {
                                 anchors.fill: parent
-                                source: cell.cover ? "file://" + cell.cover : ""
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                sourceSize.width: win.px(400)
+                                onClicked: { grid.currentIndex = cell.index; grid.forceActiveFocus() }
+                                onDoubleClicked: backend.launch(cell.index)
                             }
                         }
-
-                        Label {
-                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: win.px(8) }
-                            height: win.px(34)
-                            text: cell.name
-                            color: theme.foreground
-                            elide: Text.ElideRight
-                            wrapMode: Text.WordWrap
-                            maximumLineCount: 2
-                            verticalAlignment: Text.AlignVCenter
-                            font.pixelSize: win.px(12)
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: { grid.currentIndex = cell.index; grid.forceActiveFocus() }
-                        onDoubleClicked: backend.launch(cell.index)
                     }
                 }
 
                 Label {
+                    parent: grid
                     anchors.centerIn: parent
                     visible: grid.count === 0
                     color: theme.subtle
