@@ -7,6 +7,7 @@ QtObject {
     id: app
 
     property var window: null
+    property bool couch: false
 
     function open() {
         if (window) {
@@ -14,7 +15,8 @@ QtObject {
             return
         }
         const started = Date.now()
-        window = windowComponent.createObject(null)
+        window = windowComponent.createObject(null, { "couch": app.couch })
+        window.couchChanged.connect(function() { app.couch = app.window.couch })
         window.leaveRequested.connect(app.close)
         theme.active = true
         backend.note("window created in " + (Date.now() - started) + " ms")

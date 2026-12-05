@@ -12,11 +12,31 @@ ApplicationWindow {
     readonly property int fixedHeight: Math.min(760, Math.round(Screen.desktopAvailableHeight * 0.9))
     width: fixedWidth
     height: fixedHeight
-    minimumWidth: fixedWidth
-    maximumWidth: fixedWidth
-    minimumHeight: fixedHeight
-    maximumHeight: fixedHeight
+    // Couch mode takes the whole screen, so the fixed size is let go then.
+    minimumWidth: couch ? 0 : fixedWidth
+    maximumWidth: couch ? 16777215 : fixedWidth
+    minimumHeight: couch ? 0 : fixedHeight
+    maximumHeight: couch ? 16777215 : fixedHeight
     visible: true
+
+    // Couch mode: full screen, with everything large enough to be read from a
+    // sofa. Sizes follow the screen, so a TV at any resolution looks the same.
+    property bool couch: false
+    readonly property real zoom: couch ? Math.max(1.4, Screen.height / 720) : 1
+    function px(size) { return Math.round(size * zoom) }
+    // Labels and controls inherit this; outside couch mode the style's own size stays.
+    Binding { target: win; property: "font.pixelSize"; value: win.px(14); when: win.couch }
+    function applyCouch() {
+        if (couch) {
+            showFullScreen()
+        } else {
+            showNormal()
+            width = fixedWidth
+            height = fixedHeight
+        }
+        Qt.callLater(function() { grid.positionViewAtIndex(grid.currentIndex, GridView.Contain) })
+    }
+    onCouchChanged: { backend.note("couch mode " + (couch ? "on" : "off")); applyCouch() }
     title: qsTr("Games")
     color: theme.background
 
@@ -172,7 +192,8 @@ ApplicationWindow {
     }
 
     function bringBack() {
-        win.show(); win.raise(); win.requestActivate()
+        if (win.couch) win.showFullScreen(); else win.show()
+        win.raise(); win.requestActivate()
     }
 
     // Typing never needs a shortcut key: any letter goes to the search box.
@@ -181,6 +202,7 @@ ApplicationWindow {
     // is open these two step aside and its own Escape closes only it.
     Shortcut { sequence: "F1"; context: Qt.WindowShortcut; enabled: !win.settingsWindow && !win.setupVisible; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut { sequence: "Ctrl+,"; context: Qt.WindowShortcut; onActivated: win.openSettings() }
+    Shortcut { sequence: "F11"; context: Qt.WindowShortcut; enabled: !win.settingsWindow; onActivated: win.couch = !win.couch }
     Shortcut { sequence: "F5"; context: Qt.ApplicationShortcut; onActivated: backend.reload() }
     // Escape peels one layer off at a time, like Omarchy's own launcher: the help,
     // then the search text, then the app.
@@ -227,15 +249,15 @@ ApplicationWindow {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 16
-            spacing: 12
+            anchors.margins: win.px(16)
+            spacing: win.px(12)
 
             RowLayout {
                 Layout.fillWidth: true
                 // The cards sit 8 px inside their grid cells; the search line and the
                 // hint below line up with the card edges, not with the grid cells.
-                Layout.leftMargin: 8
-                Layout.rightMargin: 8
+                Layout.leftMargin: win.px(8)
+                Layout.rightMargin: win.px(8)
                 spacing: 12
 
                 // The search line looks like the one in Omarchy's app launcher: a flat
@@ -243,7 +265,7 @@ ApplicationWindow {
                 Rectangle {
                     id: searchBox
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 40
+                    Layout.preferredHeight: win.px(40)
                     radius: theme.radius
                     // Like Omarchy's own text fields: a stronger fill and a thin
                     // accent border show that the search line has the keys.
@@ -262,7 +284,7 @@ ApplicationWindow {
                         }
                         color: theme.foreground
                         font.family: "monospace"
-                        font.pixelSize: 16
+                        font.pixelSize: win.px(16)
                         clip: true
                         selectByMouse: false
                         text: backend.filter
@@ -316,9 +338,9 @@ ApplicationWindow {
                 boundsBehavior: Flickable.StopAtBounds
 
                 // Whole columns that fill the width, so the grid has no ragged edge.
-                readonly property int columns: Math.max(1, Math.floor(width / 200))
+                readonly property int columns: Math.max(1, Math.floor(width / win.px(200)))
                 cellWidth: Math.floor(width / columns)
-                cellHeight: Math.round(cellWidth * 1.5) + 40
+                cellHeight: Math.round(cellWidth * 1.5) + win.px(40)
 
                 Keys.onReturnPressed: backend.launch(currentIndex)
                 Keys.onSpacePressed: backend.launch(currentIndex)
@@ -345,17 +367,18 @@ ApplicationWindow {
 
                     Rectangle {
                         anchors.fill: parent
-                        anchors.margins: 8
+                        anchors.margins: win.px(8)
                         radius: theme.radius
                         color: theme.surface
-                        border.width: cell.GridView.isCurrentItem && grid.activeFocus ? 2 : 0
+                        // Thicker in couch mode, to be found from across the room.
+                        border.width: cell.GridView.isCurrentItem && grid.activeFocus ? (win.couch ? win.px(4) : 2) : 0
                         border.color: theme.accent
 
                         // The cover when Steam has one, otherwise the name's first letter.
                         Item {
                             id: art
-                            anchors { top: parent.top; left: parent.left; right: parent.right; margins: 3 }
-                            height: parent.height - 46
+                            anchors { top: parent.top; left: parent.left; right: parent.right; margins: win.couch ? win.px(4) : 3 }
+                            height: parent.height - win.px(46)
                             clip: true
 
                             Rectangle {
@@ -365,7 +388,7 @@ ApplicationWindow {
                                 Label {
                                     anchors.centerIn: parent
                                     text: cell.name.charAt(0).toUpperCase()
-                                    font.pixelSize: 64
+                                    font.pixelSize: win.px(64)
                                     color: theme.subtle
                                 }
                             }
@@ -375,20 +398,20 @@ ApplicationWindow {
                                 source: cell.cover ? "file://" + cell.cover : ""
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
-                                sourceSize.width: 400
+                                sourceSize.width: win.px(400)
                             }
                         }
 
                         Label {
-                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
-                            height: 34
+                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: win.px(8) }
+                            height: win.px(34)
                             text: cell.name
                             color: theme.foreground
                             elide: Text.ElideRight
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
                             verticalAlignment: Text.AlignVCenter
-                            font.pixelSize: 12
+                            font.pixelSize: win.px(12)
                         }
                     }
 
@@ -416,9 +439,9 @@ ApplicationWindow {
                 id: bar
                 objectName: "bar" + current
                 Layout.fillWidth: true
-                Layout.leftMargin: 8
-                Layout.rightMargin: 8
-                implicitHeight: 34
+                Layout.leftMargin: win.px(8)
+                Layout.rightMargin: win.px(8)
+                implicitHeight: win.px(34)
 
                 // The buttons in order: every shop, then the settings.
                 readonly property int count: backend.stores.length + 1
@@ -450,7 +473,7 @@ ApplicationWindow {
 
                 RowLayout {
                     anchors.fill: parent
-                    spacing: 6
+                    spacing: win.px(6)
 
                     Repeater {
                         model: backend.stores
@@ -461,22 +484,22 @@ ApplicationWindow {
                             // The bar holds the keyboard focus, not the button, so a
                             // click never takes the keys away from the games.
                             focusPolicy: Qt.NoFocus
-                            implicitWidth: 34
-                            implicitHeight: 34
+                            implicitWidth: win.px(34)
+                            implicitHeight: win.px(34)
                             padding: 0
                             // The glyph's left edge lines up with the cards' edge, not the
                             // edge of the button around it.
-                            Layout.leftMargin: index === 0 ? -8 : 0
+                            Layout.leftMargin: index === 0 ? -win.px(8) : 0
                             // In order of preference: a brand glyph from the Nerd Font, which
                             // takes the theme's text color like Omarchy's own icons; the
                             // icon theme's picture; the shop's first letter.
                             readonly property bool hasGlyph: modelData.glyph !== ""
                             text: hasGlyph ? modelData.glyph : modelData.name.charAt(0)
                             font.family: hasGlyph ? backend.glyphFont : win.font.family
-                            font.pixelSize: hasGlyph ? 18 : 14
+                            font.pixelSize: win.px(hasGlyph ? 18 : 14)
                             icon.name: hasGlyph ? "" : modelData.icon
-                            icon.width: 22
-                            icon.height: 22
+                            icon.width: win.px(22)
+                            icon.height: win.px(22)
                             // Keep the icon's own colors; the Material style would tint it.
                             icon.color: "transparent"
                             display: (hasGlyph || !modelData.icon) ? AbstractButton.TextOnly : AbstractButton.IconOnly
@@ -499,15 +522,15 @@ ApplicationWindow {
                     ToolButton {
                         id: settingsButton
                         focusPolicy: Qt.NoFocus
-                        implicitWidth: 34
-                        implicitHeight: 34
+                        implicitWidth: win.px(34)
+                        implicitHeight: win.px(34)
                         padding: 0
                         // The glyph's right edge lines up with the last card's edge.
-                        Layout.rightMargin: -8
+                        Layout.rightMargin: -win.px(8)
                         // Omarchy's own settings icon, the one its menu uses for Setup.
                         text: backend.glyphFont ? "\uE615" : "\u2699"
                         font.family: backend.glyphFont ? backend.glyphFont : win.font.family
-                        font.pixelSize: 18
+                        font.pixelSize: win.px(18)
                         ToolTip.visible: hovered
                         ToolTip.delay: 400
                         ToolTip.text: qsTr("Settings (Ctrl+,)")
@@ -521,14 +544,20 @@ ApplicationWindow {
 
     SetupPanel {
         id: setup
-        anchors.fill: parent
+        width: parent.width / win.zoom
+        height: parent.height / win.zoom
+        scale: win.zoom
+        transformOrigin: Item.TopLeft
         visible: win.setupVisible
         onCloseRequested: win.closeSetup()
         onSettingsRequested: win.openSettings()
     }
 
     Rectangle {
-        anchors.fill: parent
+        width: parent.width / win.zoom
+        height: parent.height / win.zoom
+        scale: win.zoom
+        transformOrigin: Item.TopLeft
         visible: win.helpVisible
         color: Qt.alpha(theme.background, 0.85)
 
@@ -560,6 +589,7 @@ ApplicationWindow {
                         [qsTr("Escape"), qsTr("Clear search, then quit")],
                         [qsTr("Ctrl+,"), qsTr("Settings")],
                         [qsTr("F5"), qsTr("Rescan games")],
+                        [qsTr("F11"), qsTr("Couch mode on or off")],
                         [qsTr("F1"), qsTr("Show or hide this help")],
                         [qsTr("Ctrl+Q"), qsTr("Quit")]
                     ]
@@ -575,6 +605,7 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        if (couch) applyCouch()
         if (backend.installedCount() === 0) {
             setupVisible = true
             setup.forceActiveFocus()
