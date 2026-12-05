@@ -241,7 +241,7 @@ ApplicationWindow {
         }
 
         // ---- Heroic
-        Label { text: qsTr("Heroic (Epic games)"); color: theme.accent; Layout.topMargin: 12 }
+        Label { text: qsTr("Heroic (Epic and GOG)"); color: theme.accent; Layout.topMargin: 12 }
         SwitchRow {
             id: heroicRow
             objectName: "heroicRow"
@@ -249,7 +249,7 @@ ApplicationWindow {
             KeyNavigation.down: setupButton
             KeyNavigation.backtab: coversRow
             KeyNavigation.up: coversRow
-            text: qsTr("Show Epic games installed in Heroic")
+            text: qsTr("Show games installed in Heroic")
             on: win.values.heroicEnabled
             onChosen: (value) => backend.setSetting("heroic.enabled", value)
         }

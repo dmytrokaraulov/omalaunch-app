@@ -34,6 +34,6 @@ QList<Game> scan(const QString &configDir);
 
 // Heroic's arguments to start a game without showing its window. A Heroic that
 // is already running takes them over.
-QStringList launchArguments(const QString &appName);
+QStringList launchArguments(const QString &appName, const QString &runner);
 
 }

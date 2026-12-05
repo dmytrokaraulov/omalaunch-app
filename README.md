@@ -1,6 +1,6 @@
 # Omalaunch
 
-One grid for the games installed from **Steam**, **Battle.net** and **Heroic** (Epic), newest played
+One grid for the games installed from **Steam**, **Battle.net** and **Heroic** (Epic and GOG), newest played
 first, launched with Proton. It shows up as **Games** in the Omarchy launcher
 (`Super + Space`), follows the Omarchy theme and language live, and floats like
 Omarchy's own apps.
@@ -108,9 +108,9 @@ Steam is found through `~/.steam`, so a moved data folder works, as do games in 
 Steam library and the Flatpak version. Heroic is found on `PATH`, through its app
 menu entry (an AppImage in any folder) or as a Flatpak; its games may be anywhere.
 
-## Epic games through Heroic
+## Epic and GOG games through Heroic
 
-Epic games installed in the [Heroic Games Launcher](https://heroicgameslauncher.com/)
+Epic and GOG games installed in the [Heroic Games Launcher](https://heroicgameslauncher.com/)
 show up on their own; there is nothing to set up. Omalaunch reads Heroic's list of
 installed games and asks Heroic to start the one you pick, so Proton, the game's
 settings and your sign-in stay in Heroic. After Enter the window goes away; when the
@@ -119,7 +119,7 @@ none has appeared after 3 minutes, the window comes back with a message and Hero
 window is opened, since it may be waiting for you. A Heroic button in the bottom bar opens Heroic itself.
 
 Tested with Heroic 2.22.4 from the Arch package, with one game on one computer. The Flatpak version is looked for
-too, but has not been tested. GOG, Amazon and sideloaded games are not listed. To
+too, but has not been tested. Amazon and sideloaded games are not listed. To
 leave Heroic out, switch it off in the settings, or in `games.toml`:
 
 ```toml
@@ -130,8 +130,8 @@ enabled = false
 ## Setting up Battle.net
 
 Steam games are found on their own, from every library Steam knows about. Battle.net
-games are listed in `~/.config/omalaunch/games.toml`; copy `examples/games.toml`
-there and edit it:
+games it knows are listed on their own too; for anything else, copy
+`examples/games.toml` to `~/.config/omalaunch/games.toml` and edit it:
 
 ```toml
 [battlenet]
@@ -242,7 +242,7 @@ Each game gets the first cover that exists:
 
 Only the game's name or Steam id is sent, to Steam; for a Heroic game without a
 saved picture, its cover is downloaded from the address Heroic has for it (Epic's
-image server). To keep the app fully offline,
+or GOG's image server). To keep the app fully offline,
 add this to `games.toml` (or start it with `OMALAUNCH_OFFLINE=1`):
 
 ```toml

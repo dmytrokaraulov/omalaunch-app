@@ -51,7 +51,7 @@ bool programRunning(const QString &fileName, const QString &folder) {
         // Proton shows a Linux folder as a drive, such as "Z:/home/...".
         if (program.size() > 1 && program.at(1) == ':')
             program.remove(0, 2);
-        found = program.section('/', -1).compare(fileName, Qt::CaseInsensitive) == 0
+        found = (!fileName.isEmpty() && program.section('/', -1).compare(fileName, Qt::CaseInsensitive) == 0)
                 || (!inside.isEmpty() && program.startsWith(inside, Qt::CaseInsensitive));
         return found;
     });

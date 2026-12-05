@@ -540,7 +540,7 @@ private slots:
 
     void heroicIsAskedToLaunchWithoutItsWindow()
     {
-        QCOMPARE(Heroic::launchArguments("a b&c"),
+        QCOMPARE(Heroic::launchArguments("a b&c", "legendary"),
                  QStringList({"--no-gui", "heroic://launch?appName=a%20b%26c&runner=legendary&gui=false"}));
         QVERIFY(!parseGamesConfig("[heroic]\nenabled = false\n", "/home/me").heroic);
         QVERIFY(parseGamesConfig("", "/home/me").heroic);
@@ -697,6 +697,29 @@ private slots:
         QVERIFY(both.settings().value("replaced").toBool());
         // And without anything in games.toml.
         QCOMPARE(BattleNet::locate(home.path(), {home.path() + "/.local/share/Steam/steamapps"}, {}, {}).prefix, omarchy);
+    }
+
+    void heroicGogGamesAreListed()
+    {
+        QTemporaryDir home;
+        const QString config = home.path() + "/heroic";
+        const QString folder = home.path() + "/Games/A Demo";
+        write(folder + "/goggame-42.info",
+              "{\"playTasks\":[{\"isPrimary\":false,\"path\":\"setup.exe\"},{\"isPrimary\":true,\"path\":\"bin\\\\Demo.exe\"}]}");
+        write(config + "/gog_store/installed.json",
+              ("{\"installed\":[{\"appName\":\"42\",\"install_path\":\"" + folder + "\"},"
+               "{\"appName\":\"43\",\"install_path\":\"" + folder + "\",\"is_dlc\":true},"
+               "{\"appName\":\"44\",\"install_path\":\"/not/there\"}]}").toUtf8());
+        write(config + "/store_cache/gog_library.json",
+              "{\"games\":[{\"app_name\":\"42\",\"title\":\"A Demo: Deluxe\",\"art_square\":\"https://images.example/a.jpg?namespace=x\"}]}");
+        const auto games = Heroic::scan(config);
+        QCOMPARE(games.size(), 1);
+        QCOMPARE(games.first().name, QString("A Demo: Deluxe"));
+        QCOMPARE(games.first().process, QString("Demo.exe"));
+        QCOMPARE(games.first().coverUrl, QString("https://images.example/a.jpg?namespace=x"));
+        QVERIFY(Heroic::launchArguments("42", games.first().runner).last().contains("appName=42&runner=gog"));
+        // A game without a program name is only seen by its folder.
+        QVERIFY(!Processes::programRunning({}, folder));
     }
 
     void aGameIsSeenByItsWindowsFolder()

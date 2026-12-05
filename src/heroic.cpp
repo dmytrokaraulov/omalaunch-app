@@ -11,6 +11,8 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+#include <algorithm>
+
 #include "logging.h"
 
 namespace Heroic {
@@ -100,6 +102,64 @@ Install locate(const QString &home, const QStringList &searchPaths) {
     return {};
 }
 
+namespace {
+
+// The program GOG's own file in the game's folder says to start.
+QString gogProgram(const QString &folder, const QString &appName) {
+    const auto tasks = readObject(folder + "/goggame-" + appName + ".info").value("playTasks").toArray();
+    for (const auto &value : tasks) {
+        const QJsonObject task = value.toObject();
+        if (!task.value("isPrimary").toBool())
+            continue;
+        QString path = task.value("path").toString();
+        path.replace('\\', '/');
+        return path.section('/', -1);
+    }
+    return {};
+}
+
+// GOG games installed through Heroic. Their titles and covers are in Heroic's
+// saved library; what is installed, and where, in its own list.
+QList<Game> scanGog(const QString &configDir) {
+    const QString list = configDir + "/gog_store/installed.json";
+    if (!QFileInfo::exists(list))
+        return {};
+    QHash<QString, QJsonObject> library;
+    for (const auto &value : readObject(configDir + "/store_cache/gog_library.json").value("games").toArray())
+        library.insert(value.toObject().value("app_name").toString(), value.toObject());
+
+    QList<Game> games;
+    for (const auto &value : readObject(list).value("installed").toArray()) {
+        const QJsonObject data = value.toObject();
+        if (data.value("is_dlc").toBool())
+            continue;
+        Game game;
+        game.appName = data.value("appName").toString();
+        game.id = "heroic:" + game.appName;
+        game.store = "heroic";
+        game.runner = "gog";
+        game.installDir = data.value("install_path").toString();
+        if (game.appName.isEmpty() || !QFileInfo(game.installDir).isDir()) {
+            qCInfo(lcScan).noquote() << "heroic: skipped GOG game" << game.appName << "| its folder is not there";
+            continue;
+        }
+        const QJsonObject saved = library.value(game.appName);
+        game.name = saved.value("title").toString();
+        if (game.name.isEmpty())
+            game.name = QFileInfo(game.installDir).fileName();
+        // Without one (a Linux version) any program from the folder counts.
+        game.process = gogProgram(game.installDir, game.appName);
+        if (const QString address = saved.value("art_square").toString(); address.startsWith("https://")) {
+            game.coverUrl = address;
+            game.cover = savedImage(configDir, address);
+        }
+        games.append(game);
+    }
+    return games;
+}
+
+}
+
 QList<Game> scan(const QString &configDir) {
     const QJsonObject installed = readObject(configDir + "/legendaryConfig/legendary/installed.json");
     const auto addresses = coverAddresses(configDir);
@@ -115,6 +175,7 @@ QList<Game> scan(const QString &configDir) {
         game.store = "heroic";
         game.name = data.value("title").toString();
         game.appName = entry.key();
+        game.runner = "legendary";
         game.process = executable.section('/', -1);
         if (game.name.isEmpty() || game.process.isEmpty()) {
             qCWarning(lcScan).noquote() << "heroic: skipped" << entry.key() << "| no title or program name";
@@ -133,12 +194,12 @@ QList<Game> scan(const QString &configDir) {
         }
         games.append(game);
     }
-    return games;
+    return games + scanGog(configDir);
 }
 
-QStringList launchArguments(const QString &appName) {
+QStringList launchArguments(const QString &appName, const QString &runner) {
     return {"--no-gui", "heroic://launch?appName=" + QString::fromLatin1(QUrl::toPercentEncoding(appName))
-                            + "&runner=legendary&gui=false"};
+                            + "&runner=" + runner + "&gui=false"};
 }
 
 }

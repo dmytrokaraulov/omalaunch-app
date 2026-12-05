@@ -17,4 +17,5 @@ struct Game {
     QString appName{};  // heroic: the name Heroic launches; battlenet: the client's id of the game
     QString installDir{}; // the game's folder; for battlenet as Wine sees it, "W:/..."
     QString coverUrl{}; // where the cover can be downloaded when it is not on disk
+    QString runner{};   // heroic only: the store inside Heroic, "legendary" (Epic) or "gog"
 };

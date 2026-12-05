@@ -50,9 +50,9 @@ QVariantList describe(const State &state) {
     QVariantList shops;
     shops << launcher("steam", "Steam", state.steamInstalled, state.steamGames, state.installer);
     if (!state.heroicEnabled)
-        shops << shop("heroic", text("Heroic (Epic games)"), text("Turned off in settings"), false, "settings");
+        shops << shop("heroic", text("Heroic (Epic and GOG)"), text("Turned off in settings"), false, "settings");
     else
-        shops << launcher("heroic", text("Heroic (Epic games)"), state.heroicInstalled, state.heroicGames, state.installer);
+        shops << launcher("heroic", text("Heroic (Epic and GOG)"), state.heroicInstalled, state.heroicGames, state.installer);
 
     const QString name = "Battle.net";
     if (!state.battlenetClient && state.battlenetNamed)

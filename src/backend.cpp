@@ -356,7 +356,7 @@ void Backend::reload() {
     } else {
         Log::Timer timer("scan heroic");
         const auto heroic = Heroic::scan(m_heroic.configDir);
-        qCInfo(lcScan).noquote() << "heroic:" << heroic.size() << "installed Epic games, program" << m_heroic.program
+        qCInfo(lcScan).noquote() << "heroic:" << heroic.size() << "installed games, program" << m_heroic.program
                                  << "| settings" << m_heroic.configDir;
         games += heroic;
     }
@@ -602,7 +602,7 @@ void Backend::launchHeroic(const Game &game) {
         setStatus(tr("Still waiting for %1 to start").arg(m_watch.name()));
         return;
     }
-    if (!m_heroic.found() || !startHeroic(Heroic::launchArguments(game.appName))) {
+    if (!m_heroic.found() || !startHeroic(Heroic::launchArguments(game.appName, game.runner))) {
         setStatus(tr("Could not start Heroic"));
         return;
     }
