@@ -117,6 +117,8 @@ private:
     void closeProgress();
     // Works out which shops are installed.
     void updateStores();
+    // How a shop is drawn: {glyph, icon}, either of which may be empty.
+    QVariantMap shopMark(const QString &id) const;
     void updateShops();
     void launchHeroic(const Game &game);
     // Starts Heroic with these arguments, its output going nowhere.

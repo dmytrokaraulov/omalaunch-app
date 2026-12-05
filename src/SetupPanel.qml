@@ -86,6 +86,34 @@ FocusScope {
                 RowLayout {
                     anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
                     spacing: 12
+                    // Drawn like the buttons in the bottom bar: a glyph in the
+                    // theme's text color, else the icon theme's picture, else
+                    // the shop's first letter.
+                    Item {
+                        implicitWidth: 28
+                        implicitHeight: 28
+                        readonly property bool hasGlyph: row.modelData.glyph !== ""
+                        readonly property bool hasIcon: !hasGlyph && row.modelData.icon !== ""
+                        Label {
+                            anchors.centerIn: parent
+                            visible: !parent.hasIcon
+                            text: parent.hasGlyph ? row.modelData.glyph : row.modelData.name.charAt(0)
+                            font.family: parent.hasGlyph ? backend.glyphFont : "monospace"
+                            font.pixelSize: parent.hasGlyph ? 22 : 16
+                        }
+                        ToolButton {
+                            anchors.fill: parent
+                            visible: parent.hasIcon
+                            enabled: false
+                            padding: 0
+                            background: null
+                            display: AbstractButton.IconOnly
+                            icon.name: row.modelData.icon
+                            icon.width: 24
+                            icon.height: 24
+                            icon.color: "transparent"
+                        }
+                    }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2

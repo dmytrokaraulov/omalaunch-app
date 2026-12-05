@@ -161,29 +161,38 @@ QString findGlyphFont() {
 
 }
 
+QVariantMap Backend::shopMark(const QString &id) const {
+    const bool gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance()) != nullptr;
+    const char32_t codePoint = id == "steam" ? SteamGlyph : id == "battlenet" ? BattleNetGlyph : HeroicGlyph;
+    const QString name = id == "battlenet" ? "battle-net" : id;
+    // Heroic's shield is newer than the others, so a Nerd Font may lack it.
+    const bool drawn = !m_glyphFont.isEmpty() && QFontMetricsF(QFont(m_glyphFont)).inFontUcs4(codePoint);
+    return {{"glyph", drawn ? QString::fromUcs4(&codePoint, 1) : QString()},
+            {"icon", gui && QIcon::hasThemeIcon(name) ? name : QString()}};
+}
+
 // The shops that are installed here: Steam when its program is, Battle.net when
-// the client set in games.toml exists. The icons come from the icon theme
-// (Omarchy ships both); a shop without one is drawn with its first letter.
+// the client set in games.toml exists. A shop's mark is a glyph, else the icon
+// theme's picture, else its first letter.
 void Backend::updateStores() {
     const bool gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance()) != nullptr;
-    auto icon = [gui](const QString &name) { return gui && QIcon::hasThemeIcon(name) ? name : QString(); };
     if (m_glyphFont.isEmpty() && gui) {
         m_glyphFont = findGlyphFont();
         qCInfo(lcApp) << "glyph font:" << (m_glyphFont.isEmpty() ? "none; using theme icons and letters" : m_glyphFont);
     }
-    auto glyph = [this](char32_t codePoint) { return m_glyphFont.isEmpty() ? QString() : QString::fromUcs4(&codePoint, 1); };
     QVariantList stores;
+    auto add = [this, &stores](const QString &id, const QString &name) {
+        QVariantMap store = shopMark(id);
+        store.insert("id", id);
+        store.insert("name", name);
+        stores.append(store);
+    };
     if (!QStandardPaths::findExecutable("steam").isEmpty())
-        stores.append(QVariantMap{{"id", "steam"}, {"name", "Steam"}, {"glyph", glyph(SteamGlyph)}, {"icon", icon("steam")}});
+        add("steam", "Steam");
     if (!m_battlenetSettings.exe.isEmpty() && QFileInfo::exists(m_battlenetSettings.exe))
-        stores.append(QVariantMap{{"id", "battlenet"}, {"name", "Battle.net"}, {"glyph", glyph(BattleNetGlyph)}, {"icon", icon("battle-net")}});
-    if (m_heroicEnabled && m_heroic.found()) {
-        // Newer than the others, so a Nerd Font may lack it; Heroic's own
-        // picture is used then.
-        const bool drawn = !m_glyphFont.isEmpty() && QFontMetricsF(QFont(m_glyphFont)).inFontUcs4(HeroicGlyph);
-        stores.append(QVariantMap{{"id", "heroic"}, {"name", "Heroic"},
-                                  {"glyph", drawn ? glyph(HeroicGlyph) : QString()}, {"icon", icon("heroic")}});
-    }
+        add("battlenet", "Battle.net");
+    if (m_heroicEnabled && m_heroic.found())
+        add("heroic", "Heroic");
     if (stores == m_stores)
         return;
     m_stores = stores;
@@ -390,7 +399,12 @@ void Backend::updateShops() {
         state.battlenetGames += game.store == "battlenet";
     }
     state.installer = Shops::installerAvailable("steam") && Shops::installerAvailable("heroic");
-    const QVariantList shops = Shops::describe(state);
+    QVariantList shops;
+    for (const auto &value : Shops::describe(state)) {
+        QVariantMap shop = value.toMap();
+        shop.insert(shopMark(shop.value("id").toString()));
+        shops.append(shop);
+    }
     if (shops == m_shops)
         return;
     m_shops = shops;
