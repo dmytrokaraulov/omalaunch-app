@@ -32,13 +32,34 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
 
     property bool helpVisible: false
+    // The setup panel comes up by itself only when there is nothing to show.
+    property bool setupVisible: false
+    function openSetup() {
+        backend.reload()
+        helpVisible = false
+        setupVisible = true
+        setup.current = 0
+        setup.forceActiveFocus()
+    }
+    function closeSetup() {
+        setupVisible = false
+        backend.note("setup closed")
+        grid.forceActiveFocus()
+    }
 
     // What the window does goes in the log too.
     onVisibleChanged: backend.note("window " + (visible ? "shown" : "hidden"))
     // The time to the first picture, which is what a person waits for.
     property bool firstFrame: true
     onFrameSwapped: if (firstFrame) { firstFrame = false; backend.frameShown() }
-    onActiveChanged: { backend.note("window " + (active ? "focused" : "lost focus")); if (active) ensureFocus() }
+    onActiveChanged: {
+        backend.note("window " + (active ? "focused" : "lost focus"))
+        if (!active) return
+        // Coming back from an installer or a shop: look again.
+        if (setupVisible) { backend.reload(); setup.forceActiveFocus() }
+        else ensureFocus()
+    }
+    onSetupVisibleChanged: if (setupVisible) backend.note("setup opened")
     onHelpVisibleChanged: backend.note("help " + (helpVisible ? "opened" : "closed"))
 
     // Closing the window (Super+W, the close button) ends the app, as it does for
@@ -137,6 +158,10 @@ ApplicationWindow {
         }
         backend.note("settings opened")
         settingsWindow = settingsComponent.createObject(win, { "transientParent": win })
+        settingsWindow.setupRequested.connect(function() {
+            win.settingsWindow.close()
+            Qt.callLater(win.openSetup)
+        })
         settingsWindow.visibleChanged.connect(function() {
             if (win.settingsWindow && !win.settingsWindow.visible) {
                 backend.note("settings closed")
@@ -154,7 +179,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; onActivated: { win.quitting = true; Qt.quit() } }
     // Qt counts the settings window as part of this one for shortcuts, so while it
     // is open these two step aside and its own Escape closes only it.
-    Shortcut { sequence: "F1"; context: Qt.WindowShortcut; enabled: !win.settingsWindow; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "F1"; context: Qt.WindowShortcut; enabled: !win.settingsWindow && !win.setupVisible; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut { sequence: "Ctrl+,"; context: Qt.WindowShortcut; onActivated: win.openSettings() }
     Shortcut { sequence: "F5"; context: Qt.ApplicationShortcut; onActivated: backend.reload() }
     // Escape peels one layer off at a time, like Omarchy's own launcher: the help,
@@ -165,6 +190,7 @@ ApplicationWindow {
         enabled: !win.settingsWindow
         onActivated: {
             if (win.helpVisible) win.helpVisible = false
+            else if (win.setupVisible) win.closeSetup()
             else if (search.text.length > 0) search.text = ""
             else win.leave()
         }
@@ -377,7 +403,8 @@ ApplicationWindow {
                     anchors.centerIn: parent
                     visible: grid.count === 0
                     color: theme.subtle
-                    text: backend.filter ? qsTr("No games match") : qsTr("No installed games found")
+                    text: backend.filter ? qsTr("No games match")
+                                         : qsTr("No installed games found. Set up shops in the settings (Ctrl+,).")
                 }
             }
 
@@ -492,6 +519,14 @@ ApplicationWindow {
         }
     }
 
+    SetupPanel {
+        id: setup
+        anchors.fill: parent
+        visible: win.setupVisible
+        onCloseRequested: win.closeSetup()
+        onSettingsRequested: win.openSettings()
+    }
+
     Rectangle {
         anchors.fill: parent
         visible: win.helpVisible
@@ -539,5 +574,12 @@ ApplicationWindow {
         }
     }
 
-    Component.onCompleted: grid.forceActiveFocus()
+    Component.onCompleted: {
+        if (backend.installedCount() === 0) {
+            setupVisible = true
+            setup.forceActiveFocus()
+        } else {
+            grid.forceActiveFocus()
+        }
+    }
 }

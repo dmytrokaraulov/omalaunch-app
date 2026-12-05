@@ -68,7 +68,7 @@ just brings the running window back.
 
 ## Install
 
-For Arch Linux and Omarchy. Get the source (the repository's Code button shows its
+For Omarchy. Get the source (the repository's Code button shows its
 address), then in its folder:
 
 ```sh
@@ -76,13 +76,24 @@ sudo pacman -S --needed base-devel git   # what makepkg needs
 bin/install     # builds, tests and packages with makepkg, then installs (asks for sudo)
 ```
 
-Needs `qt6-base qt6-declarative qt6-wayland qt6-imageformats steam` (the package pulls
-them in). Steam comes from the `multilib` repository, which has to be enabled (it is
-on Omarchy). `hyprland` is optional: it hides Battle.net while a game runs.
-`heroic-games-launcher-bin` is optional too, for Epic games.
+Needs `qt6-base qt6-declarative qt6-wayland qt6-imageformats` (the package pulls
+them in). No shop is required: use Steam, Heroic, Battle.net or any mix of them.
+`hyprland` is optional: it hides Battle.net while a game runs.
 
 To update later: `git pull`, then `bin/install` again.
 
+
+## Setting up shops
+
+When no installed games are found, a setup panel shows each shop and its state. It
+is also behind **Set up shops** in the settings. For Steam and Heroic, **Install**
+opens a terminal running Omarchy's own installer (`omarchy-install-gaming-steam` or
+`-heroic`), which picks the graphics drivers and asks for your password there. The
+panel looks again when you come back to it, or on F5.
+
+Battle.net is set up by hand, in `games.toml` (below). With the default settings it
+also needs Steam, with Proton Experimental and the Steam Linux Runtime installed in
+it. Omarchy's own Battle.net install is not picked up yet.
 
 ## Epic games through Heroic
 

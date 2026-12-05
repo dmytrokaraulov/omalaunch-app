@@ -13,6 +13,7 @@
 #include "heroic.h"
 #include "launchwatch.h"
 #include "playhistory.h"
+#include "shops.h"
 
 // What the window shows and does: the list of installed games, the search
 // text, a status line, and launching a game.
@@ -30,6 +31,8 @@ class Backend : public QObject {
     // The Nerd Font the button glyphs are drawn with, or empty when this machine
     // has none with all of them (the buttons then use theme icons and letters).
     Q_PROPERTY(QString glyphFont READ glyphFont CONSTANT)
+    // Every shop and its state, for the setup panel; see Shops::describe().
+    Q_PROPERTY(QVariantList shops READ shops NOTIFY shopsChanged)
 
 public:
     // home is only different in tests.
@@ -44,6 +47,11 @@ public:
     int count() const { return m_model.rowCount(); }
     QVariantList stores() const { return m_stores; }
     QString glyphFont() const { return m_glyphFont; }
+    QVariantList shops() const { return m_shops; }
+    // Games in all shops, whatever the search shows.
+    Q_INVOKABLE int installedCount() const { return m_games.size(); }
+    // Runs Omarchy's installer for "steam" or "heroic" in a terminal.
+    Q_INVOKABLE void installShop(const QString &id);
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE void launch(int row);
@@ -87,6 +95,7 @@ signals:
     void filterChanged();
     void countChanged();
     void storesChanged();
+    void shopsChanged();
     void settingsChanged();
     // A game is on its way. When supervised the app has to stay alive to
     // clean up after it (Battle.net), so the window hides; otherwise the app
@@ -108,6 +117,7 @@ private:
     void closeProgress();
     // Works out which shops are installed.
     void updateStores();
+    void updateShops();
     void launchHeroic(const Game &game);
     // Starts Heroic with these arguments, its output going nowhere.
     bool startHeroic(const QStringList &arguments);
@@ -127,6 +137,7 @@ private:
     QString m_status;
     QString m_filter;
     QVariantList m_stores;
+    QVariantList m_shops;
     QString m_glyphFont;
     bool m_onlineCovers = true;
     Heroic::Install m_heroic;

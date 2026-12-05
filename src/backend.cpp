@@ -316,10 +316,16 @@ void Backend::reload() {
 
     m_heroicEnabled = config.heroic;
     m_heroic = Heroic::locate(m_home);
+    // A Heroic that has never been started has no settings yet; it can still
+    // be opened.
+    if (!m_heroic.found())
+        m_heroic.program = QStandardPaths::findExecutable("heroic");
     if (!m_heroicEnabled) {
         qCInfo(lcScan) << "heroic: turned off in games.toml";
     } else if (!m_heroic.found()) {
         qCInfo(lcScan) << "heroic: not found";
+    } else if (m_heroic.configDir.isEmpty()) {
+        qCInfo(lcScan) << "heroic: installed, not set up yet";
     } else {
         Log::Timer timer("scan heroic");
         const auto heroic = Heroic::scan(m_heroic.configDir);
@@ -360,6 +366,46 @@ void Backend::reload() {
 
     m_games = games;
     publish();
+    updateShops();
+}
+
+void Backend::updateShops() {
+    Shops::State state;
+    state.steamInstalled = !QStandardPaths::findExecutable("steam").isEmpty();
+    state.heroicInstalled = m_heroic.found();
+    state.heroicEnabled = m_heroicEnabled;
+    state.battlenetNamed = !m_battlenetSettings.exe.isEmpty();
+    state.battlenetClient = state.battlenetNamed && QFileInfo::exists(m_battlenetSettings.exe)
+                            && !m_battlenetSettings.prefix.isEmpty()
+                            && QFileInfo::exists(m_battlenetSettings.prefix + "/pfx");
+    const QString common = m_steamRoot + "/steamapps/common";
+    const QString proton = m_battlenetSettings.proton.isEmpty() ? common + "/Proton - Experimental"
+                                                                : m_battlenetSettings.proton;
+    const QString runtime = m_battlenetSettings.runtime.isEmpty() ? common + "/SteamLinuxRuntime_4/_v2-entry-point"
+                                                                  : m_battlenetSettings.runtime;
+    state.battlenetRunner = QFileInfo::exists(proton + "/proton") && QFileInfo::exists(runtime);
+    for (const auto &game : std::as_const(m_games)) {
+        state.steamGames += game.store == "steam";
+        state.heroicGames += game.store == "heroic";
+        state.battlenetGames += game.store == "battlenet";
+    }
+    state.installer = Shops::installerAvailable("steam") && Shops::installerAvailable("heroic");
+    const QVariantList shops = Shops::describe(state);
+    if (shops == m_shops)
+        return;
+    m_shops = shops;
+    for (const auto &value : shops) {
+        const QVariantMap shop = value.toMap();
+        qCInfo(lcApp).noquote() << "shop" << shop.value("id").toString() << "|" << shop.value("status").toString();
+    }
+    emit shopsChanged();
+}
+
+void Backend::installShop(const QString &id) {
+    if (Shops::install(id))
+        setStatus(tr("Installing in the terminal. Come back here when it is done."));
+    else
+        setStatus(tr("Could not start the installer"));
 }
 
 void Backend::publish() {

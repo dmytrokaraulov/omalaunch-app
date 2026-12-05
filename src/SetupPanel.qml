@@ -1,0 +1,128 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// The shops Omalaunch knows, what state each is in, and a button for what can
+// be done about it. It covers the games window; Esc closes it. Nothing here is
+// required: a shop someone does not use can simply be left alone.
+FocusScope {
+    id: panel
+
+    signal closeRequested()
+    signal settingsRequested()
+
+    // The buttons that can take the keys, top to bottom, the Close button last.
+    property int current: 0
+    readonly property var shops: backend.shops
+    readonly property var actionable: shops.filter(shop => shop.action !== "")
+    readonly property int count: actionable.length + 1
+    onCountChanged: current = Math.min(current, count - 1)
+
+    function activate(index) {
+        if (index >= actionable.length) {
+            panel.closeRequested()
+            return
+        }
+        const shop = actionable[index]
+        if (shop.action === "install") backend.installShop(shop.id)
+        else if (shop.action === "open") backend.openStore(shop.id)
+        else panel.settingsRequested()
+    }
+    function step(by) { current = (current + by + count) % count }
+
+    Keys.onUpPressed: step(-1)
+    Keys.onDownPressed: step(1)
+    Keys.onTabPressed: (event) => step(event.modifiers & Qt.ShiftModifier ? -1 : 1)
+    Keys.onBacktabPressed: step(-1)
+    Keys.onReturnPressed: activate(current)
+    Keys.onEnterPressed: activate(current)
+    Keys.onSpacePressed: activate(current)
+    Keys.onEscapePressed: panel.closeRequested()
+    // Typing belongs to the search line, which is behind this.
+    Keys.onPressed: (event) => event.accepted = true
+
+    Rectangle { anchors.fill: parent; color: theme.background }
+    MouseArea { anchors.fill: parent }
+
+    component PanelButton: Rectangle {
+        id: button
+        property string text
+        property bool marked: false
+        signal pressed()
+        implicitWidth: 110
+        implicitHeight: 36
+        radius: theme.radius
+        color: Qt.alpha(theme.foreground, marked ? 0.10 : (hover.hovered ? 0.08 : 0.06))
+        border.width: marked ? 1 : 0
+        border.color: theme.accent
+        Label { anchors.centerIn: parent; text: button.text }
+        HoverHandler { id: hover }
+        TapHandler { onTapped: button.pressed() }
+    }
+
+    ColumnLayout {
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 48, 620)
+        spacing: 10
+
+        Label { text: qsTr("Set up your shops"); font.pixelSize: 18; font.bold: true }
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("Omalaunch shows the games installed in these. Set up only the ones you use.")
+            color: theme.subtle
+            wrapMode: Text.WordWrap
+        }
+
+        Repeater {
+            model: panel.shops
+            delegate: Rectangle {
+                id: row
+                required property var modelData
+                readonly property int slot: panel.actionable.findIndex(shop => shop.id === modelData.id)
+                Layout.fillWidth: true
+                implicitHeight: 60
+                radius: theme.radius
+                color: Qt.alpha(theme.foreground, 0.04)
+                RowLayout {
+                    anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+                    spacing: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label { text: row.modelData.name }
+                        Label {
+                            Layout.fillWidth: true
+                            text: row.modelData.status
+                            color: row.modelData.ready ? theme.accent : theme.subtle
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                    }
+                    PanelButton {
+                        visible: row.modelData.action !== ""
+                        text: row.modelData.actionText
+                        marked: panel.activeFocus && panel.current === row.slot
+                        onPressed: { panel.current = row.slot; panel.activate(row.slot) }
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: 8
+            Label {
+                Layout.fillWidth: true
+                text: backend.status ? backend.status : qsTr("F5 checks again, Esc closes")
+                color: theme.subtle
+                font.pixelSize: 12
+                elide: Text.ElideRight
+            }
+            PanelButton {
+                text: qsTr("Close")
+                marked: panel.activeFocus && panel.current === panel.actionable.length
+                onPressed: panel.closeRequested()
+            }
+        }
+    }
+}

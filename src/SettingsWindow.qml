@@ -8,6 +8,9 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: win
 
+    // Asks the games window to show the setup panel.
+    signal setupRequested()
+
     // A fixed size, like the games window, so Hyprland floats it centered with
     // no window rule. The height follows the content.
     readonly property int fixedWidth: 600
@@ -236,8 +239,8 @@ ApplicationWindow {
         SwitchRow {
             id: heroicRow
             objectName: "heroicRow"
-            KeyNavigation.tab: closeButton
-            KeyNavigation.down: closeButton
+            KeyNavigation.tab: setupButton
+            KeyNavigation.down: setupButton
             KeyNavigation.backtab: coversRow
             KeyNavigation.up: coversRow
             text: qsTr("Show Epic games installed in Heroic")
@@ -267,6 +270,30 @@ ApplicationWindow {
                 text: qsTr("Tab or Up and Down to move, Esc to close")
                 color: theme.subtle
                 font.pixelSize: 12
+                elide: Text.ElideRight
+            }
+            FocusScope {
+                id: setupButton
+                objectName: "setupButton"
+                implicitWidth: 140
+                implicitHeight: 36
+                activeFocusOnTab: true
+                KeyNavigation.tab: closeButton
+                KeyNavigation.down: closeButton
+                KeyNavigation.backtab: heroicRow
+                KeyNavigation.up: heroicRow
+                Keys.onReturnPressed: win.setupRequested()
+                Keys.onSpacePressed: win.setupRequested()
+                Rectangle {
+                    anchors.fill: parent
+                    radius: theme.radius
+                    color: Qt.alpha(theme.foreground, setupButton.activeFocus ? 0.10 : (setupHover.hovered ? 0.08 : 0.06))
+                    border.width: setupButton.activeFocus ? 1 : 0
+                    border.color: theme.accent
+                }
+                Label { anchors.centerIn: parent; text: qsTr("Set up shops") }
+                HoverHandler { id: setupHover }
+                TapHandler { onTapped: win.setupRequested() }
             }
             FocusScope {
                 id: closeButton
@@ -276,8 +303,8 @@ ApplicationWindow {
                 activeFocusOnTab: true
                 KeyNavigation.tab: exeField
                 KeyNavigation.down: exeField
-                KeyNavigation.backtab: heroicRow
-                KeyNavigation.up: heroicRow
+                KeyNavigation.backtab: setupButton
+                KeyNavigation.up: setupButton
                 Keys.onReturnPressed: win.close()
                 Keys.onSpacePressed: win.close()
                 Rectangle {

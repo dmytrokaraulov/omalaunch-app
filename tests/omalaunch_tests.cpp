@@ -21,6 +21,7 @@
 #include "osd.h"
 #include "playhistory.h"
 #include "processes.h"
+#include "shops.h"
 #include "steamscanner.h"
 #include "theme.h"
 #include "themedicon.h"
@@ -580,6 +581,38 @@ private slots:
         game.kill();
         launcher.waitForFinished();
         game.waitForFinished();
+    }
+
+    void setupOffersOnlyWhatCanBeDone()
+    {
+        auto find = [](const QVariantList &shops, const QString &id) {
+            for (const auto &shop : shops)
+                if (shop.toMap().value("id") == id)
+                    return shop.toMap();
+            return QVariantMap();
+        };
+        Shops::State nothing;
+        nothing.installer = true;
+        auto shops = Shops::describe(nothing);
+        QCOMPARE(shops.size(), 3);
+        QCOMPARE(find(shops, "steam").value("action").toString(), QString("install"));
+        QCOMPARE(find(shops, "heroic").value("action").toString(), QString("install"));
+        // Omalaunch cannot install Battle.net yet, only point at its settings.
+        QCOMPARE(find(shops, "battlenet").value("action").toString(), QString("settings"));
+        nothing.installer = false;
+        QVERIFY(find(Shops::describe(nothing), "steam").value("action").toString().isEmpty());
+
+        Shops::State some;
+        some.steamInstalled = some.heroicInstalled = true;
+        some.steamGames = 3;
+        some.battlenetNamed = some.battlenetClient = true;
+        shops = Shops::describe(some);
+        QVERIFY(find(shops, "steam").value("ready").toBool());
+        QCOMPARE(find(shops, "heroic").value("action").toString(), QString("open"));
+        QVERIFY(find(shops, "battlenet").value("status").toString().contains("Proton"));
+        some.heroicEnabled = false;
+        QCOMPARE(find(Shops::describe(some), "heroic").value("action").toString(), QString("settings"));
+        QVERIFY(!Shops::installerAvailable("battlenet"));
     }
 
     void configReadsBattleNetAndGames()

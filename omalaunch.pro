@@ -21,6 +21,7 @@ HEADERS += \
     src/osd.h \
     src/playhistory.h \
     src/processes.h \
+    src/shops.h \
     src/steamscanner.h \
     src/themedicon.h \
     src/theme.h \
@@ -43,6 +44,7 @@ SOURCES += \
     src/osd.cpp \
     src/playhistory.cpp \
     src/processes.cpp \
+    src/shops.cpp \
     src/steamscanner.cpp \
     src/themedicon.cpp \
     src/theme.cpp \
