@@ -44,6 +44,11 @@ Backend::Backend(const QString &home, QObject *parent)
     connect(&m_battlenet, &BattleNetSession::status, this, &Backend::setStatus);
     connect(&m_battlenet, &BattleNetSession::finished, this, &Backend::sessionEnded);
     connect(&m_battlenet, &BattleNetSession::keepEnded, this, &Backend::keepEnded);
+    // The line about a kept Battle.net goes when it does; another message stays.
+    connect(&m_battlenet, &BattleNetSession::keepMessageGone, this, [this](const QString &message) {
+        if (!message.isEmpty() && m_status == message)
+            setStatus(QString());
+    });
     // The window is gone while a Battle.net game starts, so Omarchy's "launching"
     // pill says what is going on; it changes in place and closes once the game is
     // up. Without Omarchy's shell an ordinary notification does the same job.
