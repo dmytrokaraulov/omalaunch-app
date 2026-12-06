@@ -312,7 +312,9 @@ ApplicationWindow {
                     // Like Omarchy's own text fields: a stronger fill and a thin
                     // accent border show that the search line has the keys.
                     color: Qt.alpha(theme.foreground, search.activeFocus || win.keyboardVisible ? 0.10 : 0.06)
-                    border.width: search.activeFocus || win.keyboardVisible ? 1 : 0
+                    // Thin in the normal window; in couch mode close to the game
+                    // selection frame, a little thinner, to be found from the sofa.
+                    border.width: search.activeFocus || win.keyboardVisible ? (win.couch ? Math.round(win.zoom * 2.5) : 1) : 0
                     border.color: theme.accent
 
                     // A TextInput, not a Text, so input methods (fcitx5) can compose into it.
