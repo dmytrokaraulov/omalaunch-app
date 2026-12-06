@@ -303,6 +303,9 @@ private slots:
         QVERIFY(pad.button(Button::A, false).isEmpty());
         QCOMPARE(pad.button(Button::B, true).value(0).key, int(Qt::Key_Escape));
         QCOMPARE(pad.button(Button::Y, true).value(0).key, int(Qt::Key_F1));
+        const auto search = pad.button(Button::X, true).value(0);
+        QCOMPARE(search.key, int(Qt::Key_F));
+        QVERIFY(search.modifiers & Qt::ControlModifier);
         QCOMPARE(pad.button(Button::RightShoulder, true).value(0).key, int(Qt::Key_Tab));
         const auto back = pad.button(Button::LeftShoulder, true).value(0);
         QCOMPARE(back.key, int(Qt::Key_Backtab));

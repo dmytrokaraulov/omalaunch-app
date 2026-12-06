@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="GamesWindow.qml">GamesWindow.qml</file>
+        <file alias="OnScreenKeyboard.qml">OnScreenKeyboard.qml</file>
         <file alias="SettingsPanel.qml">SettingsPanel.qml</file>
         <file alias="SetupPanel.qml">SetupPanel.qml</file>
         <file alias="omalaunch.svg.in">../pkgbuild/omalaunch.svg.in</file>

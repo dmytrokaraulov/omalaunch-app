@@ -23,6 +23,7 @@ class Mapper {
 public:
     // The keys a change of a button stands for. Nothing when it is let go.
     //   D-pad: arrows        A: Enter        B: Escape       Y: F1 (help)
+    //   X: Ctrl+F (search)
     //   Start: Ctrl+,        Back + Start: F11 (couch mode)
     //   LB / RB: Shift+Tab / Tab, to the previous / next area
     QList<Press> button(Button button, bool down);

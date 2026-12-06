@@ -51,6 +51,7 @@ QList<Press> Mapper::button(Button button, bool down) {
     switch (button) {
     case Button::A: return {{Qt::Key_Return}};
     case Button::B: return {{Qt::Key_Escape}};
+    case Button::X: return {{Qt::Key_F, Qt::ControlModifier}};
     case Button::Y: return {{Qt::Key_F1}};
     case Button::Start:
         // Back and Start together switch couch mode, which F11 does.

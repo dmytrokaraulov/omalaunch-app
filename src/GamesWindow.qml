@@ -50,6 +50,17 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
 
     property bool helpVisible: false
+    // The on-screen keyboard, for typing a search with a controller.
+    property bool keyboardVisible: false
+    function openKeyboard() {
+        helpVisible = false
+        keyboardVisible = true
+        osk.open()
+    }
+    function closeKeyboard() {
+        keyboardVisible = false
+        grid.forceActiveFocus()
+    }
     // The setup panel comes up by itself only when there is nothing to show.
     property bool setupVisible: false
     function openSetup() {
@@ -118,6 +129,7 @@ ApplicationWindow {
     // when the window gets focus and neither the search nor the grid holds it,
     // the grid takes it.
     function ensureFocus() {
+        if (keyboardVisible) return
         if (!search.activeFocus && !grid.activeFocus && !bar.activeFocus)
             grid.forceActiveFocus()
     }
@@ -209,10 +221,28 @@ ApplicationWindow {
         win.raise(); win.requestActivate()
     }
 
+    // What the keyboard types goes into the search line, which filters at once.
+    function typeIntoSearch(text) {
+        search.text += text
+        search.cursorPosition = search.length
+    }
+    function eraseFromSearch() { search.text = search.text.slice(0, -1) }
+
     // Typing never needs a shortcut key: any letter goes to the search box.
     Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; onActivated: { win.quitting = true; Qt.quit() } }
-    Shortcut { sequence: "F1"; context: Qt.WindowShortcut; enabled: !win.settingsVisible && !win.setupVisible; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "Ctrl+,"; context: Qt.WindowShortcut; onActivated: win.openSettings() }
+    Shortcut { sequence: "F1"; context: Qt.WindowShortcut; enabled: !win.settingsVisible && !win.setupVisible; onActivated: { if (win.keyboardVisible) win.typeIntoSearch(" "); else win.helpVisible = !win.helpVisible } }
+    Shortcut { sequence: "Ctrl+,"; context: Qt.WindowShortcut; onActivated: { if (win.keyboardVisible) win.closeKeyboard(); else win.openSettings() } }
+    // Ctrl+F is the controller's X: the keyboard for a search, Delete while it is up.
+    Shortcut {
+        sequence: "Ctrl+F"
+        context: Qt.WindowShortcut
+        enabled: !win.settingsVisible && !win.setupVisible
+        onActivated: {
+            if (win.keyboardVisible) win.eraseFromSearch()
+            else if (backend.usingController) win.openKeyboard()
+            else win.goToSearch()
+        }
+    }
     Shortcut { sequence: "F11"; context: Qt.WindowShortcut; onActivated: win.couch = !win.couch }
     Shortcut { sequence: "F5"; context: Qt.ApplicationShortcut; onActivated: backend.reload() }
     // Escape peels one layer off at a time, like Omarchy's own launcher: the help,
@@ -221,7 +251,8 @@ ApplicationWindow {
         sequence: "Escape"
         context: Qt.WindowShortcut
         onActivated: {
-            if (win.helpVisible) win.helpVisible = false
+            if (win.keyboardVisible) win.closeKeyboard()
+            else if (win.helpVisible) win.helpVisible = false
             else if (win.settingsVisible) win.closeSettings()
             else if (win.setupVisible) win.closeSetup()
             else if (search.text.length > 0) search.text = ""
@@ -280,8 +311,8 @@ ApplicationWindow {
                     radius: theme.radius
                     // Like Omarchy's own text fields: a stronger fill and a thin
                     // accent border show that the search line has the keys.
-                    color: Qt.alpha(theme.foreground, search.activeFocus ? 0.10 : 0.06)
-                    border.width: search.activeFocus ? 1 : 0
+                    color: Qt.alpha(theme.foreground, search.activeFocus || win.keyboardVisible ? 0.10 : 0.06)
+                    border.width: search.activeFocus || win.keyboardVisible ? 1 : 0
                     border.color: theme.accent
 
                     // A TextInput, not a Text, so input methods (fcitx5) can compose into it.
@@ -327,7 +358,8 @@ ApplicationWindow {
                         Keys.onTabPressed: (event) => { if (event.modifiers & Qt.ShiftModifier) win.goToSettings(); else win.goToGames() }
                         Keys.onUpPressed: (event) => { if (!event.isAutoRepeat) win.goToBar() }
                         Keys.onBacktabPressed: win.goToSettings()
-                        Keys.onReturnPressed: backend.launch(grid.currentIndex)
+                        // With a controller, Enter here brings up the keyboard.
+                        Keys.onReturnPressed: { if (backend.usingController) win.openKeyboard(); else backend.launch(grid.currentIndex) }
                     }
                 }
 
@@ -627,6 +659,18 @@ ApplicationWindow {
         }
     }
 
+    OnScreenKeyboard {
+        id: osk
+        zoom: win.zoom
+        visible: win.keyboardVisible
+        width: Math.min(parent.width - win.px(32), win.px(780))
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: win.px(16) }
+        onTyped: (text) => win.typeIntoSearch(text)
+        onErased: win.eraseFromSearch()
+        onCleared: search.text = ""
+        onDoneRequested: win.closeKeyboard()
+    }
+
     SetupPanel {
         id: setup
         anchors.fill: parent
@@ -674,6 +718,7 @@ ApplicationWindow {
                         [qsTr("A"), qsTr("Play the selected game")],
                         [qsTr("B"), qsTr("Back, then quit")],
                         [qsTr("LB, RB"), qsTr("Previous, next area: games, shops, settings, search")],
+                        [qsTr("X"), qsTr("Search, with the on-screen keyboard")],
                         [qsTr("Y"), qsTr("Show or hide this help")],
                         [qsTr("Start"), qsTr("Settings")],
                         [qsTr("Back + Start"), qsTr("Couch mode on or off")]

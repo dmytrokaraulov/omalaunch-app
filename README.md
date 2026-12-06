@@ -20,6 +20,7 @@ Type anywhere to search, arrows to pick, Enter to play.
 | Enter | Play the selected game |
 | Escape | Clear search, then leave it |
 | F11 | Couch mode: full screen with larger cards and text |
+| Ctrl+F | Go to the search line (the controller's X: the on-screen keyboard) |
 | Ctrl+, | Settings |
 | F5 | Rescan games |
 | F1 | Show the shortcuts |
