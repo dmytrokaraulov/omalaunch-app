@@ -20,6 +20,7 @@
 #include "battlenetart.h"
 #include "battlenetinstall.h"
 #include "configeditor.h"
+#include "shortcut.h"
 #include "logging.h"
 #include "osd.h"
 #include "processes.h"
@@ -249,6 +250,8 @@ QVariantMap Backend::settings() const {
         {"gamepadHotkey", m_gamepadHotkey},
         {"gamepadOverGames", m_gamepadOverGames},
         {"gamepadGuide", m_gamepadGuide},
+        {"shortcutState", shortcutState()},
+        {"shortcutLabel", shortcutLabel()},
         {"configPath", m_configPath},
     };
 }
@@ -278,6 +281,10 @@ bool Backend::setSetting(const QString &key, const QVariant &value) {
     } else if (key == "gamepad.over_games") {
         section = "gamepad";
         name = "over_games";
+        raw = value.toBool() ? "true" : "false";
+    } else if (key == "shortcut.offered") {
+        section = "shortcut";
+        name = "offered";
         raw = value.toBool() ? "true" : "false";
     } else if (key == "couch.controller") {
         section = "couch";
@@ -319,6 +326,30 @@ bool Backend::setSetting(const QString &key, const QVariant &value) {
     return true;
 }
 
+QString Backend::shortcutState() const {
+    switch (Shortcut::state(m_home)) {
+    case Shortcut::State::Added: return "added";
+    case Shortcut::State::Present: return "present";
+    case Shortcut::State::Absent: return "absent";
+    case Shortcut::State::Unavailable: break;
+    }
+    return "unavailable";
+}
+
+QString Backend::shortcutLabel() const {
+    return Shortcut::label(m_home);
+}
+
+bool Backend::shortcutOffer() const {
+    return !m_shortcutOffered && Shortcut::state(m_home) == Shortcut::State::Absent;
+}
+
+QString Backend::setShortcut(bool on) {
+    const Shortcut::Result result = on ? Shortcut::add(m_home) : Shortcut::remove(m_home);
+    emit settingsChanged();
+    return result.ok ? QString() : result.message;
+}
+
 void Backend::note(const QString &text) {
     qCInfo(lcApp).noquote() << "ui:" << text;
 }
@@ -347,6 +378,7 @@ void Backend::reload() {
     m_gamepadHotkey = config.gamepadHotkey;
     m_gamepadOverGames = config.gamepadOverGames;
     m_gamepadGuide = config.gamepadGuide;
+    m_shortcutOffered = config.shortcutOffered;
     auto configured = config.games;
     if (QFileInfo::exists(m_battlenetSettings.exe)) {
         Log::Timer timer("scan battle.net");

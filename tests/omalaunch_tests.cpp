@@ -17,6 +17,7 @@
 #include "gamesconfig.h"
 #include "gamepadmap.h"
 #include "gamepadservice.h"
+#include "shortcut.h"
 #include "heroic.h"
 #include "launchwatch.h"
 #include "notifier.h"
@@ -397,6 +398,53 @@ private slots:
         const auto set = parseGamesConfig("[couch]\ndefault = true\ncontroller = false\n", "/h");
         QVERIFY(set.couchDefault);
         QVERIFY(!set.couchController);
+    }
+
+    void configRemembersThatTheShortcutWasOffered()
+    {
+        QVERIFY(!parseGamesConfig("", "/h").shortcutOffered);
+        QVERIFY(parseGamesConfig("[shortcut]\noffered = true\n", "/h").shortcutOffered);
+    }
+
+    void shortcutIsAddedAsOneBlockAndTakenAwayExactly()
+    {
+        const QString mine = "o.bind(\"SUPER + B\", \"Browser\", { omarchy = \"browser\" })\n-- a comment\n";
+        const auto combo = Shortcut::candidates().first();
+        QCOMPARE(Shortcut::stateOf(mine), Shortcut::State::Absent);
+
+        const QString added = Shortcut::withBlock(mine, combo);
+        QVERIFY(added.startsWith(mine));
+        QVERIFY(added.contains("o.bind(\"SUPER + ALT + P\", \"Games\", { launch = \"omalaunch\" })"));
+        QCOMPARE(Shortcut::stateOf(added), Shortcut::State::Added);
+        QCOMPARE(Shortcut::labelIn(added), QString("Super + Alt + P"));
+        // Adding again does not pile up a second block.
+        QCOMPARE(Shortcut::withBlock(added, combo), added);
+        // Taking it away gives back the file as it was, even without a final newline.
+        QCOMPARE(Shortcut::withoutBlock(added), mine);
+        QCOMPARE(Shortcut::withoutBlock(Shortcut::withBlock("o.bind(1)", combo)), QString("o.bind(1)\n"));
+        QCOMPARE(Shortcut::withoutBlock(mine), mine);
+    }
+
+    void shortcutKnowsABindingThePersonMadeThemselves()
+    {
+        QCOMPARE(Shortcut::stateOf("o.bind(\"SUPER + ALT + P\", \"Games\", { launch = \"omalaunch\" })\n"), Shortcut::State::Present);
+        // A comment about it is not a binding.
+        QCOMPARE(Shortcut::stateOf("-- bind omalaunch later\n"), Shortcut::State::Absent);
+    }
+
+    void shortcutTakesTheFirstKeyNothingUses()
+    {
+        Shortcut::Combo combo;
+        QVERIFY(Shortcut::firstFree({}, &combo));
+        QCOMPARE(combo.key, QString("P"));
+        QVERIFY(Shortcut::firstFree({"72:P"}, &combo));
+        QCOMPARE(combo.key, QString("G"));
+        QCOMPARE(combo.mask, 72);
+        QSet<QString> all;
+        for (const auto &candidate : Shortcut::candidates())
+            all.insert(QString::number(candidate.mask) + ":" + candidate.key);
+        QVERIFY(!Shortcut::firstFree(all, &combo));
+        QCOMPARE(Shortcut::readable("SUPER + CTRL + G"), QString("Super + Ctrl + G"));
     }
 
     void configCanKeepBattleNetRunningAfterAGame()

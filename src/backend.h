@@ -115,6 +115,15 @@ public:
     // Whether a window opened with a controller opens in couch mode.
     Q_INVOKABLE bool couchForController() const { return m_couchController; }
 
+    // The keyboard shortcut for opening Omalaunch: "added" (by this app),
+    // "present" (the person's own), "absent", or "unavailable" (no Hyprland).
+    Q_INVOKABLE QString shortcutState() const;
+    Q_INVOKABLE QString shortcutLabel() const;
+    // True once, when nothing opens Omalaunch yet and the person was not asked.
+    Q_INVOKABLE bool shortcutOffer() const;
+    // Adds or removes the shortcut; empty when done, else what went wrong.
+    Q_INVOKABLE QString setShortcut(bool on);
+
 public slots:
     // Called over D-Bus by a second copy of the app, which then exits, so
     // there is only ever one that supervises Battle.net.
@@ -192,6 +201,7 @@ private:
     bool m_gamepadHotkey = true;
     bool m_gamepadOverGames = false;
     bool m_gamepadGuide = false;
+    bool m_shortcutOffered = false;
     bool m_couchDefault = false;
     bool m_couchController = true;
     LaunchWatch m_watch;

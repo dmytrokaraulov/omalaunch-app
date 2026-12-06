@@ -39,6 +39,9 @@ struct GamesConfig {
     // use_guide = true makes a tap of the Guide button the hotkey, instead of
     // holding Back for half a second. Steam also takes the Guide button.
     bool gamepadGuide = false;
+    // [shortcut] offered = true once the person has been asked about a keyboard
+    // shortcut for opening Omalaunch; it is asked only once.
+    bool shortcutOffered = false;
 };
 
 GamesConfig parseGamesConfig(const QString &text, const QString &home);

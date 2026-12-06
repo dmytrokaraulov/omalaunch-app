@@ -19,6 +19,15 @@ QJsonObject activeWindow();
 // The id of the workspace being looked at, or 0 when unknown.
 int activeWorkspaceId();
 
+// The keybindings Hyprland has loaded (empty without Hyprland).
+QJsonArray binds();
+
+// What Hyprland says is wrong with its config, empty when nothing is.
+QString configErrors();
+
+// Asks Hyprland to read its config again.
+void reload();
+
 // Runs Lua inside Hyprland (0.55 and newer); true when it answered "ok".
 bool eval(const QString &lua);
 

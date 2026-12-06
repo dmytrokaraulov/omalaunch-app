@@ -43,6 +43,19 @@ QJsonObject activeWindow() {
     return available() ? QJsonDocument::fromJson(run({"-j", "activewindow"})).object() : QJsonObject();
 }
 
+QJsonArray binds() {
+    return available() ? QJsonDocument::fromJson(run({"-j", "binds"})).array() : QJsonArray();
+}
+
+QString configErrors() {
+    return available() ? QString::fromUtf8(run({"configerrors"})).trimmed() : QString();
+}
+
+void reload() {
+    if (available())
+        run({"reload"});
+}
+
 int activeWorkspaceId() {
     if (!available())
         return 0;

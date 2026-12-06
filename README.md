@@ -89,6 +89,15 @@ for it (it is ignored while a game is in front). `omalaunch --couch` opens in
 couch mode: full screen with larger cards, also on **F11**. Both are set in the
 settings, including whether a controller opens couch mode.
 
+## Keyboard shortcut
+
+The first time the window opens on Hyprland, Omalaunch asks once whether to add
+**Super + Alt + P** to open it. Saying yes adds one marked block to the end of
+`~/.config/hypr/bindings.lua` (after copying the file to `bindings.lua.bak.<time>`);
+a change Hyprland does not accept is undone. If that key is taken, the next free
+one is used. The settings can add or remove it later. Nothing is added without
+asking, and nothing is added when a binding for `omalaunch` is already there.
+
 ## Install
 
 For Omarchy. Get the source (the repository's Code button shows its

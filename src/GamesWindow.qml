@@ -52,6 +52,19 @@ ApplicationWindow {
     property bool helpVisible: false
     // The on-screen keyboard, for typing a search with a controller.
     property bool keyboardVisible: false
+    // Asked once: a keyboard shortcut for opening Omalaunch.
+    property bool offerVisible: false
+    function showOffer() {
+        helpVisible = false
+        offerVisible = true
+        shortcutOffer.label = backend.shortcutLabel()
+        shortcutOffer.open()
+    }
+    function closeOffer() {
+        offerVisible = false
+        backend.setSetting("shortcut.offered", true)
+        grid.forceActiveFocus()
+    }
     function openKeyboard() {
         helpVisible = false
         keyboardVisible = true
@@ -129,7 +142,7 @@ ApplicationWindow {
     // when the window gets focus and neither the search nor the grid holds it,
     // the grid takes it.
     function ensureFocus() {
-        if (keyboardVisible) return
+        if (keyboardVisible || offerVisible) return
         if (!search.activeFocus && !grid.activeFocus && !bar.activeFocus)
             grid.forceActiveFocus()
     }
@@ -251,7 +264,8 @@ ApplicationWindow {
         sequence: "Escape"
         context: Qt.WindowShortcut
         onActivated: {
-            if (win.keyboardVisible) win.closeKeyboard()
+            if (win.offerVisible) win.closeOffer()
+            else if (win.keyboardVisible) win.closeKeyboard()
             else if (win.helpVisible) win.helpVisible = false
             else if (win.settingsVisible) win.closeSettings()
             else if (win.setupVisible) win.closeSetup()
@@ -698,6 +712,19 @@ ApplicationWindow {
         onDoneRequested: win.closeKeyboard()
     }
 
+    ShortcutOffer {
+        id: shortcutOffer
+        anchors.fill: parent
+        zoom: win.zoom
+        visible: win.offerVisible
+        onAccepted: {
+            const problem = backend.setShortcut(true)
+            if (problem === "") win.closeOffer()
+            else message = problem
+        }
+        onDismissed: win.closeOffer()
+    }
+
     SetupPanel {
         id: setup
         anchors.fill: parent
@@ -796,6 +823,8 @@ ApplicationWindow {
             setup.forceActiveFocus()
         } else {
             grid.forceActiveFocus()
+            // Asked once, when there are games to show behind it.
+            if (backend.shortcutOffer()) Qt.callLater(win.showOffer)
         }
     }
 }
