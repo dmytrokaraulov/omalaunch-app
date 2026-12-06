@@ -255,8 +255,8 @@ FocusScope {
         SwitchRow {
             id: couchPadRow
             objectName: "couchPadRow"
-            KeyNavigation.tab: setupButton
-            KeyNavigation.down: setupButton
+            KeyNavigation.tab: hotkeyRow
+            KeyNavigation.down: hotkeyRow
             KeyNavigation.backtab: couchRow
             KeyNavigation.up: couchRow
             text: qsTr("Open in couch mode when opened with the controller")
@@ -266,6 +266,38 @@ FocusScope {
         Label {
             Layout.fillWidth: true
             text: qsTr("F11 switches couch mode on or off at any time. `omalaunch --couch` opens it from a menu entry or key binding.")
+            color: theme.subtle
+            font.pixelSize: win.u(12)
+            wrapMode: Text.WordWrap
+        }
+
+        // ---- Controller
+        Label { text: qsTr("Controller"); color: theme.accent; Layout.topMargin: win.u(12) }
+        SwitchRow {
+            id: hotkeyRow
+            objectName: "hotkeyRow"
+            KeyNavigation.tab: overGamesRow
+            KeyNavigation.down: overGamesRow
+            KeyNavigation.backtab: couchPadRow
+            KeyNavigation.up: couchPadRow
+            text: qsTr("The Guide button opens and closes Omalaunch")
+            on: win.values.gamepadHotkey
+            onChosen: (value) => backend.setSetting("gamepad.hotkey", value)
+        }
+        SwitchRow {
+            id: overGamesRow
+            objectName: "overGamesRow"
+            KeyNavigation.tab: setupButton
+            KeyNavigation.down: setupButton
+            KeyNavigation.backtab: hotkeyRow
+            KeyNavigation.up: hotkeyRow
+            text: qsTr("Also while a game is in front")
+            on: win.values.gamepadOverGames
+            onChosen: (value) => backend.setSetting("gamepad.over_games", value)
+        }
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("It listens only while a controller is connected. Run `omalaunch --controllers` to see what the app makes of yours.")
             color: theme.subtle
             font.pixelSize: win.u(12)
             wrapMode: Text.WordWrap
@@ -298,8 +330,8 @@ FocusScope {
                 KeyNavigation.tab: closeButton
                 KeyNavigation.down: closeButton
                 KeyNavigation.right: closeButton
-                KeyNavigation.backtab: couchPadRow
-                KeyNavigation.up: couchPadRow
+                KeyNavigation.backtab: overGamesRow
+                KeyNavigation.up: overGamesRow
                 Keys.onReturnPressed: win.setupRequested()
                 Keys.onSpacePressed: win.setupRequested()
                 Rectangle {

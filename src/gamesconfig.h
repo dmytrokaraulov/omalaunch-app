@@ -32,6 +32,10 @@ struct GamesConfig {
     // opens in the normal window even when the controller asked for it.
     bool couchDefault = false;
     bool couchController = true;
+    // [gamepad] hotkey = false turns the controller's Guide button off as the
+    // way to open Omalaunch; over_games = true lets it work with a game in front.
+    bool gamepadHotkey = true;
+    bool gamepadOverGames = false;
 };
 
 GamesConfig parseGamesConfig(const QString &text, const QString &home);

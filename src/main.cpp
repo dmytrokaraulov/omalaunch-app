@@ -26,6 +26,7 @@
 
 #include "backend.h"
 #include "gamepad.h"
+#include "gamepadservice.h"
 #include "hyprland.h"
 #include "logging.h"
 #include "theme.h"
@@ -70,6 +71,13 @@ int main(int argc, char *argv[]) {
         ThemedIcon::refresh(true);
         return 0;
     }
+
+    // Started by udev while a controller is connected: opens Omalaunch from its Guide button.
+    if (argc > 1 && QByteArray(argv[1]) == "--gamepad-service")
+        return GamepadService::run(argc, argv);
+    // What the controllers look like to this app, for a bug report.
+    if (argc > 1 && QByteArray(argv[1]) == "--controllers")
+        return GamepadService::diagnose(argc, argv);
 
     // Headless modes, for front ends that use this app as their engine (the
     // Omarchy shell plugin): no window, and no D-Bus service, so they never
@@ -147,9 +155,13 @@ int main(int argc, char *argv[]) {
 
     // `--couch` opens in couch mode (full screen, large), for a menu entry or key binding.
     bool couchRequested = false;
-    for (int i = 1; i < argc; ++i)
+    bool fromController = false;
+    for (int i = 1; i < argc; ++i) {
         if (QByteArray(argv[i]) == "--couch")
             couchRequested = true;
+        else if (QByteArray(argv[i]) == "--controller")
+            fromController = true;
+    }
 
     // Only one copy may run: it supervises Battle.net, and a second one
     // would fight it over the same games. A second start asks the first to
@@ -158,7 +170,7 @@ int main(int argc, char *argv[]) {
     if (bus.isConnected() && !bus.registerService("org.omalaunch.Games")) {
         const auto reply = bus.call(QDBusMessage::createMethodCall("org.omalaunch.Games", "/Games",
                                                                     "org.omalaunch.Games", "ShowFrom")
-                                        << (couchRequested ? QStringLiteral("couch") : QString()),
+                                        << (couchRequested ? QStringLiteral("couch") : fromController ? QStringLiteral("controller") : QString()),
                                     QDBus::Block, 2000);
         qCInfo(lcApp) << "already running; asked it to show its window:"
                       << (reply.type() == QDBusMessage::ReplyMessage ? "ok" : "no answer, starting anyway");
@@ -189,6 +201,7 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend backend;
     backend.setCouchRequested(couchRequested);
+    backend.setOpenedFromController(fromController);
     if (bus.isConnected())
         bus.registerObject("/Games", &backend, QDBusConnection::ExportAllSlots);
 

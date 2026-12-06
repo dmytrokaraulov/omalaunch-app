@@ -96,8 +96,15 @@ public:
         emit usingControllerChanged();
     }
     void setCouchRequested(bool on) { m_couchRequested = on; }
+    // The window was opened with the controller (`--controller`).
+    void setOpenedFromController(bool on) {
+        m_fromController = on;
+        if (on) setUsingController(true);
+    }
+    // The games window has the keyboard focus; the hotkey decides open or close by it.
+    Q_INVOKABLE void setWindowActive(bool on) { m_windowActive = on; }
     // Whether the first window opens in couch mode: asked for, or the setting.
-    Q_INVOKABLE bool couchAtStart() const { return m_couchRequested || m_couchDefault; }
+    Q_INVOKABLE bool couchAtStart() const { return m_couchRequested || m_couchDefault || (m_fromController && m_couchController); }
     // Whether a window opened with a controller opens in couch mode.
     Q_INVOKABLE bool couchForController() const { return m_couchController; }
 
@@ -107,6 +114,8 @@ public slots:
     void Show();
     // The same, saying how it was asked for: "keyboard", "controller" or "couch".
     void ShowFrom(const QString &source);
+    // The controller's hotkey: closes the window when it has the focus, else shows it.
+    void ToggleFrom(const QString &source);
 
 signals:
     void statusChanged();
@@ -116,6 +125,7 @@ signals:
     void shopsChanged();
     void settingsChanged();
     void usingControllerChanged();
+    void closeRequested();
     // A game is on its way. When supervised the app has to stay alive to
     // clean up after it (Battle.net), so the window hides; otherwise the app
     // has nothing left to do and quits.
@@ -172,6 +182,10 @@ private:
     bool m_heroicEnabled = true;
     bool m_couchRequested = false;
     bool m_usingController = false;
+    bool m_fromController = false;
+    bool m_windowActive = false;
+    bool m_gamepadHotkey = true;
+    bool m_gamepadOverGames = false;
     bool m_couchDefault = false;
     bool m_couchController = true;
     LaunchWatch m_watch;

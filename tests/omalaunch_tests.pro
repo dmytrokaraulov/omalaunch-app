@@ -1,4 +1,6 @@
-QT += core gui network quick quickcontrols2 testlib dbus
+QT += core gui gui-private network quick quickcontrols2 testlib dbus
+CONFIG += link_pkgconfig
+PKGCONFIG += sdl3
 CONFIG += c++17 testcase
 TARGET = omalaunch_tests
 TEMPLATE = app
@@ -14,6 +16,8 @@ HEADERS += \
     ../src/coverfetcher.h \
     ../src/game.h \
     ../src/gamepadmap.h \
+    ../src/gamepadservice.h \
+    ../src/gamepad.h \
     ../src/gamemodel.h \
     ../src/gamesconfig.h \
     ../src/heroic.h \
@@ -40,6 +44,8 @@ SOURCES += \
     ../src/coverfetcher.cpp \
     ../src/gamemodel.cpp \
     ../src/gamepadmap.cpp \
+    ../src/gamepadservice.cpp \
+    ../src/gamepad.cpp \
     ../src/gamesconfig.cpp \
     ../src/heroic.cpp \
     ../src/launchwatch.cpp \

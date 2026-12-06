@@ -57,6 +57,11 @@ bool Gamepad::start() {
     // Events keep coming while no Omalaunch window has the focus; the window
     // checks that itself, and the controller's own hotkey needs them.
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    // Only the kernel's own driver is read. SDL's HID drivers would switch
+    // PlayStation and Switch controllers into modes of their own, which a
+    // launcher listening in the background has no business doing to a pad that
+    // a game is using; the kernel gives the same buttons.
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
         qCWarning(lcApp) << "game controllers are off, SDL did not start:" << SDL_GetError();
         return false;
@@ -74,17 +79,22 @@ void Gamepad::poll() {
         switch (event.type) {
         case SDL_EVENT_GAMEPAD_ADDED: {
             const SDL_JoystickID id = event.gdevice.which;
-            if (SDL_Gamepad *pad = SDL_OpenGamepad(id))
-                qCInfo(lcApp) << "controller connected:" << SDL_GetGamepadName(pad)
-                              << "| type" << int(SDL_GetGamepadType(pad));
-            else
+            if (SDL_Gamepad *pad = SDL_OpenGamepad(id)) {
+                ++m_count;
+                const QString what = QString::fromUtf8(SDL_GetGamepadName(pad)) + " (type " + QString::number(int(SDL_GetGamepadType(pad))) + ")";
+                qCInfo(lcApp) << "controller connected:" << what;
+                emit connectedChanged(what, true);
+            } else
                 qCWarning(lcApp) << "controller could not be opened:" << SDL_GetError();
             break;
         }
         case SDL_EVENT_GAMEPAD_REMOVED: {
             if (SDL_Gamepad *pad = SDL_GetGamepadFromID(event.gdevice.which)) {
-                qCInfo(lcApp) << "controller disconnected:" << SDL_GetGamepadName(pad);
+                const QString what = QString::fromUtf8(SDL_GetGamepadName(pad));
+                qCInfo(lcApp) << "controller disconnected:" << what;
                 SDL_CloseGamepad(pad);
+                m_count = qMax(0, m_count - 1);
+                emit connectedChanged(what, false);
             }
             break;
         }
@@ -92,6 +102,9 @@ void Gamepad::poll() {
         case SDL_EVENT_GAMEPAD_BUTTON_UP: {
             const bool down = event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
             qCDebug(lcApp) << "controller button" << event.gbutton.button << (down ? "down" : "up");
+            emit buttonChanged(event.gbutton.button, down);
+            if (!m_sendKeys)
+                break;
             if (down)
                 emit used();
             const auto presses = m_mapper.button(buttonOf(event.gbutton.button), down);
@@ -106,6 +119,8 @@ void Gamepad::poll() {
         }
         case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
             const int axis = event.gaxis.axis;
+            if (!m_sendKeys)
+                break;
             if (axis != SDL_GAMEPAD_AXIS_LEFTX && axis != SDL_GAMEPAD_AXIS_LEFTY)
                 break;
             const auto presses = m_mapper.axis(axis == SDL_GAMEPAD_AXIS_LEFTY, event.gaxis.value);

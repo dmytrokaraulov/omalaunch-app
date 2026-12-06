@@ -1,0 +1,10 @@
+post_install() {
+  # Load the new rule, and look again at controllers that are already connected,
+  # so the hotkey works without unplugging them.
+  udevadm control --reload 2>/dev/null || true
+  udevadm trigger --subsystem-match=input --property-match=ID_INPUT_JOYSTICK=1 --action=add 2>/dev/null || true
+}
+
+post_upgrade() {
+  post_install
+}

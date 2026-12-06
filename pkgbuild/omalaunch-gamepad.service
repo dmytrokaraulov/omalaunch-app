@@ -1,0 +1,6 @@
+[Unit]
+Description=Omalaunch controller hotkey (Guide button)
+
+[Service]
+ExecStart=/usr/bin/omalaunch --gamepad-service
+# Started by udev when a controller connects; it stops itself when none is left.

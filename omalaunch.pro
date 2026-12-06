@@ -15,6 +15,7 @@ HEADERS += \
     src/coverfetcher.h \
     src/game.h \
     src/gamepad.h \
+    src/gamepadservice.h \
     src/gamepadmap.h \
     src/gamemodel.h \
     src/gamesconfig.h \
@@ -42,6 +43,7 @@ SOURCES += \
     src/coverfetcher.cpp \
     src/gamemodel.cpp \
     src/gamepad.cpp \
+    src/gamepadservice.cpp \
     src/gamepadmap.cpp \
     src/gamesconfig.cpp \
     src/heroic.cpp \

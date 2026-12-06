@@ -108,7 +108,18 @@ void Backend::Show() {
 
 void Backend::ShowFrom(const QString &source) {
     qCInfo(lcApp) << "another start asked this window to show" << source;
+    if (source == "controller")
+        setUsingController(true);
     emit showRequested(source);
+}
+
+void Backend::ToggleFrom(const QString &source) {
+    if (m_windowActive) {
+        qCInfo(lcApp) << "the controller's hotkey closes the window";
+        emit closeRequested();
+    } else {
+        ShowFrom(source);
+    }
 }
 
 void Backend::frameShown() {
@@ -238,6 +249,8 @@ QVariantMap Backend::settings() const {
         {"heroicFound", m_heroic.found()},
         {"couchDefault", m_couchDefault},
         {"couchController", m_couchController},
+        {"gamepadHotkey", m_gamepadHotkey},
+        {"gamepadOverGames", m_gamepadOverGames},
         {"configPath", m_configPath},
     };
 }
@@ -255,6 +268,14 @@ bool Backend::setSetting(const QString &key, const QVariant &value) {
     } else if (key == "couch.default") {
         section = "couch";
         name = "default";
+        raw = value.toBool() ? "true" : "false";
+    } else if (key == "gamepad.hotkey") {
+        section = "gamepad";
+        name = "hotkey";
+        raw = value.toBool() ? "true" : "false";
+    } else if (key == "gamepad.over_games") {
+        section = "gamepad";
+        name = "over_games";
         raw = value.toBool() ? "true" : "false";
     } else if (key == "couch.controller") {
         section = "couch";
@@ -321,6 +342,8 @@ void Backend::reload() {
     m_onlineCovers = config.onlineCovers;
     m_couchDefault = config.couchDefault;
     m_couchController = config.couchController;
+    m_gamepadHotkey = config.gamepadHotkey;
+    m_gamepadOverGames = config.gamepadOverGames;
     auto configured = config.games;
     if (QFileInfo::exists(m_battlenetSettings.exe)) {
         Log::Timer timer("scan battle.net");

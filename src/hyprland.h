@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QString>
 
 // Talks to Hyprland through hyprctl. Everything here quietly does nothing
@@ -11,6 +12,9 @@ bool available();
 
 // The open windows, as hyprctl reports them (empty without Hyprland).
 QJsonArray clients();
+
+// The window that has the focus, as hyprctl reports it (empty when none or no Hyprland).
+QJsonObject activeWindow();
 
 // The id of the workspace being looked at, or 0 when unknown.
 int activeWorkspaceId();

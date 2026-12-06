@@ -39,6 +39,10 @@ QJsonArray clients() {
     return available() ? QJsonDocument::fromJson(run({"-j", "clients"})).array() : QJsonArray();
 }
 
+QJsonObject activeWindow() {
+    return available() ? QJsonDocument::fromJson(run({"-j", "activewindow"})).object() : QJsonObject();
+}
+
 int activeWorkspaceId() {
     if (!available())
         return 0;

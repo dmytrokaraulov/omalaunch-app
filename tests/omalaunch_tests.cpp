@@ -16,6 +16,7 @@
 #include "battlenet.h"
 #include "gamesconfig.h"
 #include "gamepadmap.h"
+#include "gamepadservice.h"
 #include "heroic.h"
 #include "launchwatch.h"
 #include "notifier.h"
@@ -344,6 +345,50 @@ private slots:
         QVERIFY(pad.axis(true, 3000).isEmpty());       // let go
         QCOMPARE(pad.held().key, 0);
         QCOMPARE(pad.axis(false, -30000).value(0).key, int(Qt::Key_Left));
+    }
+
+    void aGameInFrontIsToldFromOtherWindows()
+    {
+        using GamepadService::gameHasFocus;
+        QVERIFY(gameHasFocus({{"class", "steam_app_1245620"}}));
+        QVERIFY(gameHasFocus({{"class", "gamescope"}}));
+        QVERIFY(gameHasFocus({{"class", "wow.exe"}, {"fullscreen", 2}}));
+        QVERIFY(gameHasFocus({{"class", "something"}, {"fullscreen", true}}));
+        QVERIFY(!gameHasFocus({{"class", "kitty"}, {"fullscreen", 0}}));
+        QVERIFY(!gameHasFocus({{"class", "omalaunch"}, {"fullscreen", 2}}));   // its own couch mode
+        QVERIFY(!gameHasFocus({}));                                            // nothing has the focus
+    }
+
+    void controllerHotkeyAndCouchModeFollowTheSettings()
+    {
+        QVERIFY(parseGamesConfig("", "/h").gamepadHotkey);
+        QVERIFY(!parseGamesConfig("", "/h").gamepadOverGames);
+        const auto set = parseGamesConfig("[gamepad]\nhotkey = false\nover_games = true\n", "/h");
+        QVERIFY(!set.gamepadHotkey);
+        QVERIFY(set.gamepadOverGames);
+
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        Backend backend(home.path());
+        QVERIFY(!backend.couchAtStart());
+        backend.setOpenedFromController(true);          // `--controller`, and the setting is on by default
+        QVERIFY(backend.couchAtStart());
+        QVERIFY(backend.usingController());
+        QVERIFY(backend.setSetting("couch.controller", false));
+        QVERIFY(!backend.couchAtStart());
+        QVERIFY(backend.setSetting("gamepad.hotkey", false));
+        QVERIFY(!backend.settings().value("gamepadHotkey").toBool());
+
+        // The hotkey closes a window that has the focus, and shows one that has not.
+        QSignalSpy closing(&backend, &Backend::closeRequested);
+        QSignalSpy showing(&backend, &Backend::showRequested);
+        backend.setWindowActive(true);
+        backend.ToggleFrom("controller");
+        QCOMPARE(closing.count(), 1);
+        QCOMPARE(showing.count(), 0);
+        backend.setWindowActive(false);
+        backend.ToggleFrom("controller");
+        QCOMPARE(showing.count(), 1);
     }
 
     void configSaysWhenToOpenInCouchMode()

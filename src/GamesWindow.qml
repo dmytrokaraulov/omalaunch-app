@@ -72,6 +72,7 @@ ApplicationWindow {
     onFrameSwapped: if (firstFrame) { firstFrame = false; backend.frameShown() }
     onActiveChanged: {
         backend.note("window " + (active ? "focused" : "lost focus"))
+        backend.setWindowActive(active)
         if (!active) return
         // Coming back from an installer or a shop: look again.
         if (settingsVisible) return
