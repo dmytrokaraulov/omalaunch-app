@@ -1,0 +1,6 @@
+# Starts Omalaunch's controller hotkey for the user while a game controller is
+# connected, whether by cable, dongle or Bluetooth. The kernel gives every game
+# controller (Xbox, PlayStation, Switch, generic) a joystick node, js0, js1 and so
+# on, and a keyboard or mouse never gets one, so this does not start for them.
+# The listener ends by itself a few seconds after the last controller goes.
+SUBSYSTEM=="input", KERNEL=="js[0-9]*", ENV{ID_INPUT_JOYSTICK}=="1", TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="omalaunch-gamepad.service"

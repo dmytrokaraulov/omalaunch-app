@@ -2,7 +2,10 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="GamesWindow.qml">GamesWindow.qml</file>
-        <file alias="SettingsWindow.qml">SettingsWindow.qml</file>
+        <file alias="OnScreenKeyboard.qml">OnScreenKeyboard.qml</file>
+        <file alias="PadButton.qml">PadButton.qml</file>
+        <file alias="PadHints.qml">PadHints.qml</file>
+        <file alias="SettingsPanel.qml">SettingsPanel.qml</file>
         <file alias="SetupPanel.qml">SetupPanel.qml</file>
         <file alias="omalaunch.svg.in">../pkgbuild/omalaunch.svg.in</file>
         <file alias="i18n/en.json">i18n/en.json</file>

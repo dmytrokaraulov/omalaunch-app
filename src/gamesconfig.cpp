@@ -12,7 +12,7 @@ QString expand(const QString &value, const QString &home) {
 }
 
 GamesConfig parseGamesConfig(const QString &text, const QString &home) {
-    enum Section { None, BattleNet, GameTable, Covers, HeroicTable } section = None;
+    enum Section { None, BattleNet, GameTable, Covers, HeroicTable, CouchTable, GamepadTable } section = None;
     GamesConfig config;
 
     for (const auto &raw : text.split('\n')) {
@@ -29,6 +29,14 @@ GamesConfig parseGamesConfig(const QString &text, const QString &home) {
         }
         if (line == "[heroic]") {
             section = HeroicTable;
+            continue;
+        }
+        if (line == "[couch]") {
+            section = CouchTable;
+            continue;
+        }
+        if (line == "[gamepad]") {
+            section = GamepadTable;
             continue;
         }
         if (line == "[[game]]") {
@@ -74,6 +82,13 @@ GamesConfig parseGamesConfig(const QString &text, const QString &home) {
             if (key == "online") config.onlineCovers = (value != "false");
         } else if (section == HeroicTable) {
             if (key == "enabled") config.heroic = (value != "false");
+        } else if (section == CouchTable) {
+            if (key == "default") config.couchDefault = (value == "true");
+            else if (key == "controller") config.couchController = (value != "false");
+        } else if (section == GamepadTable) {
+            if (key == "hotkey") config.gamepadHotkey = (value != "false");
+            else if (key == "over_games") config.gamepadOverGames = (value == "true");
+            else if (key == "use_guide") config.gamepadGuide = (value == "true");
         } else if (section == GameTable) {
             Game &game = config.games.last();
             if (key == "id") game.id = value;

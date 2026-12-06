@@ -28,6 +28,17 @@ struct GamesConfig {
     bool onlineCovers = true;
     // [heroic] enabled = false leaves Heroic's Epic games out.
     bool heroic = true;
+    // [couch] default = true always opens in couch mode; controller = false
+    // opens in the normal window even when the controller asked for it.
+    bool couchDefault = false;
+    bool couchController = true;
+    // [gamepad] hotkey = false turns the controller's Guide button off as the
+    // way to open Omalaunch; over_games = true lets it work with a game in front.
+    bool gamepadHotkey = true;
+    bool gamepadOverGames = false;
+    // use_guide = true makes a tap of the Guide button the hotkey, instead of
+    // holding Back for half a second. Steam also takes the Guide button.
+    bool gamepadGuide = false;
 };
 
 GamesConfig parseGamesConfig(const QString &text, const QString &home);

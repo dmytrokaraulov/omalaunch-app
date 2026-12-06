@@ -15,6 +15,8 @@
 #include "gamemodel.h"
 #include "battlenet.h"
 #include "gamesconfig.h"
+#include "gamepadmap.h"
+#include "gamepadservice.h"
 #include "heroic.h"
 #include "launchwatch.h"
 #include "notifier.h"
@@ -276,6 +278,127 @@ private slots:
         QVERIFY(parseGamesConfig("[covers]\nonline = true\n", "/h").onlineCovers);
     }
 
+    void couchSettingsAreSavedAndAsked()
+    {
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        Backend backend(home.path());
+        QVERIFY(!backend.couchAtStart());
+        QVERIFY(backend.couchForController());
+        backend.setCouchRequested(true);
+        QVERIFY(backend.couchAtStart());
+        backend.setCouchRequested(false);
+        QVERIFY(backend.setSetting("couch.default", true));
+        QVERIFY(backend.setSetting("couch.controller", false));
+        QVERIFY(backend.couchAtStart());
+        QVERIFY(!backend.couchForController());
+        QVERIFY(backend.settings().value("couchDefault").toBool());
+    }
+
+    void controllerButtonsStandForTheKeysTheWindowKnows()
+    {
+        using namespace PadMap;
+        Mapper pad;
+        QCOMPARE(pad.button(Button::A, true).value(0).key, int(Qt::Key_Return));
+        QVERIFY(pad.button(Button::A, false).isEmpty());
+        QCOMPARE(pad.button(Button::B, true).value(0).key, int(Qt::Key_Escape));
+        QCOMPARE(pad.button(Button::Y, true).value(0).key, int(Qt::Key_F1));
+        const auto search = pad.button(Button::X, true).value(0);
+        QCOMPARE(search.key, int(Qt::Key_F));
+        QVERIFY(search.modifiers & Qt::ControlModifier);
+        QCOMPARE(pad.button(Button::RightShoulder, true).value(0).key, int(Qt::Key_Tab));
+        const auto back = pad.button(Button::LeftShoulder, true).value(0);
+        QCOMPARE(back.key, int(Qt::Key_Backtab));
+        QVERIFY(back.modifiers & Qt::ShiftModifier);
+        const auto settings = pad.button(Button::Start, true).value(0);
+        QCOMPARE(settings.key, int(Qt::Key_Comma));
+        QVERIFY(settings.modifiers & Qt::ControlModifier);
+        // Back held with Start is couch mode, and Start alone is the settings again after.
+        pad.button(Button::Back, true);
+        QCOMPARE(pad.button(Button::Start, true).value(0).key, int(Qt::Key_F11));
+        pad.button(Button::Back, false);
+        QCOMPARE(pad.button(Button::Start, true).value(0).key, int(Qt::Key_Comma));
+    }
+
+    void controllerDirectionsRepeatWhileHeldAndFallBack()
+    {
+        using namespace PadMap;
+        Mapper pad;
+        QCOMPARE(pad.held().key, 0);
+        const auto down = pad.button(Button::Down, true);
+        QVERIFY(down.value(0).repeats);
+        QCOMPARE(pad.held().key, int(Qt::Key_Down));
+        // A second direction takes over, and the first comes back when it is let go.
+        pad.button(Button::Right, true);
+        QCOMPARE(pad.held().key, int(Qt::Key_Right));
+        pad.button(Button::Right, false);
+        QCOMPARE(pad.held().key, int(Qt::Key_Down));
+        pad.button(Button::Down, false);
+        QCOMPARE(pad.held().key, 0);
+    }
+
+    void controllerStickNeedsAFirmPushAndLetsGoPastALittle()
+    {
+        using namespace PadMap;
+        Mapper pad;
+        QVERIFY(pad.axis(true, 9000).isEmpty());       // a light touch is nothing
+        QCOMPARE(pad.axis(true, 20000).value(0).key, int(Qt::Key_Down));
+        QVERIFY(pad.axis(true, 12000).isEmpty());      // still held, no second press
+        QCOMPARE(pad.held().key, int(Qt::Key_Down));
+        QVERIFY(pad.axis(true, 3000).isEmpty());       // let go
+        QCOMPARE(pad.held().key, 0);
+        QCOMPARE(pad.axis(false, -30000).value(0).key, int(Qt::Key_Left));
+    }
+
+    void aGameInFrontIsToldFromOtherWindows()
+    {
+        using GamepadService::gameHasFocus;
+        QVERIFY(gameHasFocus({{"class", "steam_app_1245620"}}));
+        QVERIFY(gameHasFocus({{"class", "gamescope"}}));
+        QVERIFY(gameHasFocus({{"class", "wow.exe"}, {"fullscreen", 2}}));
+        QVERIFY(gameHasFocus({{"class", "something"}, {"fullscreen", true}}));
+        QVERIFY(!gameHasFocus({{"class", "kitty"}, {"fullscreen", 0}}));
+        QVERIFY(!gameHasFocus({{"class", "omalaunch"}, {"fullscreen", 2}}));   // its own couch mode
+        QVERIFY(!gameHasFocus({}));                                            // nothing has the focus
+    }
+
+    void controllerHotkeyAndCouchModeFollowTheSettings()
+    {
+        QVERIFY(parseGamesConfig("", "/h").gamepadHotkey);
+        QVERIFY(!parseGamesConfig("", "/h").gamepadOverGames);
+        QVERIFY(!parseGamesConfig("", "/h").gamepadGuide);   // Steam takes Guide, so Back held is the default
+        QVERIFY(parseGamesConfig("[gamepad]\nuse_guide = true\n", "/h").gamepadGuide);
+        const auto set = parseGamesConfig("[gamepad]\nhotkey = false\nover_games = true\n", "/h");
+        QVERIFY(!set.gamepadHotkey);
+        QVERIFY(set.gamepadOverGames);
+
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        Backend backend(home.path());
+        QVERIFY(!backend.couchAtStart());
+        backend.setOpenedFromController(true);          // `--controller`, and the setting is on by default
+        QVERIFY(backend.couchAtStart());
+        QVERIFY(backend.usingController());
+        QVERIFY(backend.setSetting("couch.controller", false));
+        QVERIFY(!backend.couchAtStart());
+        QVERIFY(backend.setSetting("gamepad.hotkey", false));
+        QVERIFY(!backend.settings().value("gamepadHotkey").toBool());
+
+        // The hotkey only shows the window.
+        QSignalSpy showing(&backend, &Backend::showRequested);
+        backend.ShowFrom("controller");
+        QCOMPARE(showing.count(), 1);
+    }
+
+    void configSaysWhenToOpenInCouchMode()
+    {
+        QVERIFY(!parseGamesConfig("", "/h").couchDefault);
+        QVERIFY(parseGamesConfig("", "/h").couchController);
+        const auto set = parseGamesConfig("[couch]\ndefault = true\ncontroller = false\n", "/h");
+        QVERIFY(set.couchDefault);
+        QVERIFY(!set.couchController);
+    }
+
     void configCanKeepBattleNetRunningAfterAGame()
     {
         QCOMPARE(parseGamesConfig("", "/h").battlenet.keepMinutes, 0);
@@ -362,6 +485,15 @@ private slots:
 
     void storesAreTheInstalledShops()
     {
+        // A Battle.net running on this machine is found through the process
+        // list, whatever home the test gives the backend.
+        QProcess check;
+        check.setStandardOutputFile(QProcess::nullDevice());
+        check.start("pgrep", {"-f", "Battle\\.net\\.exe"});
+        check.waitForFinished(2000);
+        if (check.exitCode() == 0)
+            QSKIP("Battle.net is running on this machine");
+
         QTemporaryDir home;
         const QString exe = home.path() + "/Battle.net.exe";
         write(exe, "x");

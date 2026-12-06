@@ -44,6 +44,11 @@ Backend::Backend(const QString &home, QObject *parent)
     connect(&m_battlenet, &BattleNetSession::status, this, &Backend::setStatus);
     connect(&m_battlenet, &BattleNetSession::finished, this, &Backend::sessionEnded);
     connect(&m_battlenet, &BattleNetSession::keepEnded, this, &Backend::keepEnded);
+    // The line about a kept Battle.net goes when it does; another message stays.
+    connect(&m_battlenet, &BattleNetSession::keepMessageGone, this, [this](const QString &message) {
+        if (!message.isEmpty() && m_status == message)
+            setStatus(QString());
+    });
     // The window is gone while a Battle.net game starts, so Omarchy's "launching"
     // pill says what is going on; it changes in place and closes once the game is
     // up. Without Omarchy's shell an ordinary notification does the same job.
@@ -103,9 +108,16 @@ void Backend::setFilter(const QString &text) {
 }
 
 void Backend::Show() {
-    qCInfo(lcApp) << "another start asked this window to show";
-    emit showRequested();
+    ShowFrom({});
 }
+
+void Backend::ShowFrom(const QString &source) {
+    qCInfo(lcApp) << "another start asked this window to show" << source;
+    if (source == "controller")
+        setUsingController(true);
+    emit showRequested(source);
+}
+
 
 void Backend::frameShown() {
     qCInfo(lcPerf) << "window drew its first frame," << Log::uptimeMs() << "ms after the app started";
@@ -232,6 +244,11 @@ QVariantMap Backend::settings() const {
         {"onlineCovers", m_onlineCovers},
         {"heroicEnabled", m_heroicEnabled},
         {"heroicFound", m_heroic.found()},
+        {"couchDefault", m_couchDefault},
+        {"couchController", m_couchController},
+        {"gamepadHotkey", m_gamepadHotkey},
+        {"gamepadOverGames", m_gamepadOverGames},
+        {"gamepadGuide", m_gamepadGuide},
         {"configPath", m_configPath},
     };
 }
@@ -245,6 +262,26 @@ bool Backend::setSetting(const QString &key, const QVariant &value) {
     } else if (key == "heroic.enabled") {
         section = "heroic";
         name = "enabled";
+        raw = value.toBool() ? "true" : "false";
+    } else if (key == "couch.default") {
+        section = "couch";
+        name = "default";
+        raw = value.toBool() ? "true" : "false";
+    } else if (key == "gamepad.hotkey") {
+        section = "gamepad";
+        name = "hotkey";
+        raw = value.toBool() ? "true" : "false";
+    } else if (key == "gamepad.use_guide") {
+        section = "gamepad";
+        name = "use_guide";
+        raw = value.toBool() ? "true" : "false";
+    } else if (key == "gamepad.over_games") {
+        section = "gamepad";
+        name = "over_games";
+        raw = value.toBool() ? "true" : "false";
+    } else if (key == "couch.controller") {
+        section = "couch";
+        name = "controller";
         raw = value.toBool() ? "true" : "false";
     } else if (key == "covers.online") {
         section = "covers";
@@ -305,6 +342,11 @@ void Backend::reload() {
                    << "| online covers" << config.onlineCovers;
     findBattleNet(config.battlenet);
     m_onlineCovers = config.onlineCovers;
+    m_couchDefault = config.couchDefault;
+    m_couchController = config.couchController;
+    m_gamepadHotkey = config.gamepadHotkey;
+    m_gamepadOverGames = config.gamepadOverGames;
+    m_gamepadGuide = config.gamepadGuide;
     auto configured = config.games;
     if (QFileInfo::exists(m_battlenetSettings.exe)) {
         Log::Timer timer("scan battle.net");

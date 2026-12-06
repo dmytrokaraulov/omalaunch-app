@@ -20,12 +20,18 @@ Type anywhere to search, arrows to pick, Enter to play.
 | Enter | Play the selected game |
 | Escape | Clear search, then leave it |
 | F11 | Couch mode: full screen with larger cards and text |
+| Ctrl+F | Go to the search line (the controller's X: the on-screen keyboard) |
 | Ctrl+, | Settings |
 | F5 | Rescan games |
 | F1 | Show the shortcuts |
 | Ctrl+Q | Quit |
 
 Double-click also plays a game.
+
+Couch mode starts with F11, with `omalaunch --couch` (for a menu entry or key
+binding; it also switches a running copy), or always, with "Always open in couch
+mode" in the settings. The settings are a panel inside the window, so they work
+in couch mode too.
 
 ### Moving between the areas
 
@@ -66,6 +72,22 @@ After a game starts, the window gets out of the way: with a Steam game the app
 quits; with a Battle.net game it hides, stays alive to watch the game, then
 stops Battle.net and quits when you quit the game. A second start of Omalaunch
 just brings the running window back.
+
+## Controller
+
+A game controller works in the window: the D-pad or left stick moves, **A** plays,
+**B** goes back and then quits, **LB/RB** jump between areas, **X** opens an
+on-screen keyboard for the search, **Y** shows help, **Start** opens the settings
+and **Back + Start** switches couch mode. The hints on screen show pictures of the
+buttons, in Xbox or PlayStation style by the controller last used. Controllers
+that SDL knows work in whatever mode they are in; `omalaunch --controllers`
+shows what one sends.
+
+**Holding Back for half a second** opens Omalaunch from anywhere. A small
+background program, started by udev only while a controller is connected, listens
+for it (it is ignored while a game is in front). `omalaunch --couch` opens in
+couch mode: full screen with larger cards, also on **F11**. Both are set in the
+settings, including whether a controller opens couch mode.
 
 ## Install
 

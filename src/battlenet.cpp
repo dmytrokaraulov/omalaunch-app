@@ -1,5 +1,6 @@
 #include "battlenet.h"
 
+#include <utility>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -314,6 +315,7 @@ void BattleNetSession::recover() {
             qCInfo(lcBattleNet) << "still keeping Battle.net for" << left << "s";
             setState(Keeping);
             m_keepTimer.start(int(left * 1000));
+            m_timer.start();
         } else {
             qCInfo(lcBattleNet) << "the kept Battle.net is past its time; stopping it";
             stopPrefix();
@@ -348,8 +350,10 @@ bool BattleNetSession::openClient() {
     if (m_state == Keeping) {
         qCInfo(lcBattleNet) << "the kept Battle.net is opened by hand; it is not stopped by this app any more";
         m_keepTimer.stop();
+        m_timer.stop();
         clearSession();
         setState(Idle);
+        emit keepMessageGone(std::exchange(m_keptMessage, QString()));
     }
     m_startedClient = false;
     if (!clientRunning()) {
@@ -521,8 +525,19 @@ void BattleNetSession::tick() {
                    true);
         }
         break;
-    case Idle:
     case Keeping:
+        // Closed by hand: nothing is being kept any more, and the message goes.
+        if (!clientRunning()) {
+            qCInfo(lcBattleNet) << "the kept Battle.net was closed; nothing is kept any more";
+            m_keepTimer.stop();
+            m_timer.stop();
+            clearSession();
+            setState(Idle);
+            emit keepMessageGone(std::exchange(m_keptMessage, QString()));
+            emit keepEnded();
+        }
+        break;
+    case Idle:
         m_timer.stop();
         break;
     }
@@ -534,12 +549,14 @@ void BattleNetSession::tick() {
 void BattleNetSession::keepRunning() {
     const int minutes = m_settings.keepMinutes;
     qCInfo(lcBattleNet) << "keeping Battle.net running for" << minutes << "min after" << m_name << "closed";
-    m_timer.stop();
     m_hideTimer.stop();
     writeSession(QDateTime::currentSecsSinceEpoch() + qint64(minutes) * 60);
     m_keepTimer.start(minutes * 60 * 1000);
     setState(Keeping);
-    emit status(tr("%1 closed, Battle.net kept ready for %2 min").arg(m_name).arg(minutes));
+    // Watched every second from here, so a Battle.net closed by hand is noticed.
+    m_timer.start();
+    // Nothing is said about it: the game closing is all the news there is.
+    m_keptMessage.clear();
     emit finished(true);
 }
 
@@ -549,7 +566,9 @@ void BattleNetSession::endKeep() {
     qCInfo(lcBattleNet) << "the time Battle.net was kept for is up; stopping it";
     stopPrefix();
     clearSession();
+    m_timer.stop();
     setState(Idle);
+    emit keepMessageGone(std::exchange(m_keptMessage, QString()));
     emit keepEnded();
 }
 

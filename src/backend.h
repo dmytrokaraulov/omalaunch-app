@@ -25,6 +25,11 @@ class Backend : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    // Whether the last thing the person used was a controller, not the keyboard:
+    // the hints on screen name its buttons then.
+    // "xbox" or "playstation": which symbols the controller hints draw.
+    Q_PROPERTY(QString padStyle READ padStyle NOTIFY padStyleChanged)
+    Q_PROPERTY(bool usingController READ usingController WRITE setUsingController NOTIFY usingControllerChanged)
     // The shops installed on this machine, for the icons at the bottom: a list of
     // {id, name, glyph, icon}: a Nerd Font glyph when this machine has one, else a
     // theme icon name, else both are empty and the first letter is drawn.
@@ -85,11 +90,37 @@ public:
     Q_INVOKABLE void frameShown();
     // Gives freed memory back to the system, after the window was destroyed.
     Q_INVOKABLE void trimMemory();
+    // `omalaunch --couch` was given: the first window opens in couch mode.
+    QString padStyle() const { return m_padStyle; }
+    void setPadStyle(const QString &style) {
+        if (style == m_padStyle) return;
+        m_padStyle = style;
+        emit padStyleChanged();
+    }
+    bool usingController() const { return m_usingController; }
+    void setUsingController(bool on) {
+        if (on == m_usingController) return;
+        m_usingController = on;
+        emit usingControllerChanged();
+    }
+    void setCouchRequested(bool on) { m_couchRequested = on; }
+    // The window was opened with the controller (`--controller`).
+    void setOpenedFromController(bool on) {
+        m_fromController = on;
+        if (on) setUsingController(true);
+    }
+
+    // Whether the first window opens in couch mode: asked for, or the setting.
+    Q_INVOKABLE bool couchAtStart() const { return m_couchRequested || m_couchDefault || (m_fromController && m_couchController); }
+    // Whether a window opened with a controller opens in couch mode.
+    Q_INVOKABLE bool couchForController() const { return m_couchController; }
 
 public slots:
     // Called over D-Bus by a second copy of the app, which then exits, so
     // there is only ever one that supervises Battle.net.
     void Show();
+    // The same, saying how it was asked for: "keyboard", "controller" or "couch".
+    void ShowFrom(const QString &source);
 
 signals:
     void statusChanged();
@@ -98,6 +129,8 @@ signals:
     void storesChanged();
     void shopsChanged();
     void settingsChanged();
+    void usingControllerChanged();
+    void padStyleChanged();
     // A game is on its way. When supervised the app has to stay alive to
     // clean up after it (Battle.net), so the window hides; otherwise the app
     // has nothing left to do and quits.
@@ -108,7 +141,7 @@ signals:
     void sessionEnded(bool ok);
     // Battle.net, kept running after a game, was stopped: nothing is left to wait for.
     void keepEnded();
-    void showRequested();
+    void showRequested(const QString &source);
 
 private:
     void setStatus(const QString &text);
@@ -152,5 +185,14 @@ private:
     bool m_onlineCovers = true;
     Heroic::Install m_heroic;
     bool m_heroicEnabled = true;
+    bool m_couchRequested = false;
+    bool m_usingController = false;
+    QString m_padStyle = "xbox";
+    bool m_fromController = false;
+    bool m_gamepadHotkey = true;
+    bool m_gamepadOverGames = false;
+    bool m_gamepadGuide = false;
+    bool m_couchDefault = false;
+    bool m_couchController = true;
     LaunchWatch m_watch;
 };

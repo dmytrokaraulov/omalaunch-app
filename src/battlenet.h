@@ -83,11 +83,15 @@ signals:
     void busyChanged();
     // The time a Battle.net was kept running is up and it was stopped.
     void keepEnded();
+    // The kept Battle.net is gone, closed by hand or after its time; says the text
+    // that was shown for it, so that line can be taken down.
+    void keepMessageGone(const QString &message);
     // The session is over: ok when the game ran and closed, not ok when
     // something went wrong and the user needs to see the status.
     void finished(bool ok);
 
 private:
+    QString m_keptMessage;
     enum State { Idle, WaitingForLogin, WaitingForGame, Updating, Playing, Keeping };
 
     void tick();

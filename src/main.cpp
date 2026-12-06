@@ -25,6 +25,8 @@
 #include <unistd.h>
 
 #include "backend.h"
+#include "gamepad.h"
+#include "gamepadservice.h"
 #include "hyprland.h"
 #include "logging.h"
 #include "theme.h"
@@ -69,6 +71,13 @@ int main(int argc, char *argv[]) {
         ThemedIcon::refresh(true);
         return 0;
     }
+
+    // Started by udev while a controller is connected: opens Omalaunch from its Guide button.
+    if (argc > 1 && QByteArray(argv[1]) == "--gamepad-service")
+        return GamepadService::run(argc, argv);
+    // What the controllers look like to this app, for a bug report.
+    if (argc > 1 && QByteArray(argv[1]) == "--controllers")
+        return GamepadService::diagnose(argc, argv);
 
     // Headless modes, for front ends that use this app as their engine (the
     // Omarchy shell plugin): no window, and no D-Bus service, so they never
@@ -144,13 +153,24 @@ int main(int argc, char *argv[]) {
 
     quitOnSignals(app);
 
+    // `--couch` opens in couch mode (full screen, large), for a menu entry or key binding.
+    bool couchRequested = false;
+    bool fromController = false;
+    for (int i = 1; i < argc; ++i) {
+        if (QByteArray(argv[i]) == "--couch")
+            couchRequested = true;
+        else if (QByteArray(argv[i]) == "--controller")
+            fromController = true;
+    }
+
     // Only one copy may run: it supervises Battle.net, and a second one
     // would fight it over the same games. A second start asks the first to
     // show its window instead, then exits.
     auto bus = QDBusConnection::sessionBus();
     if (bus.isConnected() && !bus.registerService("org.omalaunch.Games")) {
         const auto reply = bus.call(QDBusMessage::createMethodCall("org.omalaunch.Games", "/Games",
-                                                                    "org.omalaunch.Games", "Show"),
+                                                                    "org.omalaunch.Games", "ShowFrom")
+                                        << (couchRequested ? QStringLiteral("couch") : fromController ? QStringLiteral("controller") : QString()),
                                     QDBus::Block, 2000);
         qCInfo(lcApp) << "already running; asked it to show its window:"
                       << (reply.type() == QDBusMessage::ReplyMessage ? "ok" : "no answer, starting anyway");
@@ -180,16 +200,23 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    backend.setCouchRequested(couchRequested);
+    backend.setOpenedFromController(fromController);
     if (bus.isConnected())
         bus.registerObject("/Games", &backend, QDBusConnection::ExportAllSlots);
 
     // Navigation keys go to the log with the item that held the focus, so a
     // report like "the arrows stopped working" can be read back.
     struct KeyLogger : QObject {
+        Backend *backend = nullptr;
+        Gamepad *gamepad = nullptr;
         bool eventFilter(QObject *watched, QEvent *event) override {
             if (event->type() != QEvent::KeyPress)
                 return false;
             auto *key = static_cast<QKeyEvent *>(event);
+            // A real key, not one made from a controller button: the hints name keys.
+            if (backend && gamepad && !gamepad->sending() && qobject_cast<QQuickWindow *>(watched))
+                backend->setUsingController(false);
             switch (key->key()) {
             case Qt::Key_Up: case Qt::Key_Down: case Qt::Key_Left: case Qt::Key_Right:
             case Qt::Key_Tab: case Qt::Key_Backtab: case Qt::Key_Return: case Qt::Key_Escape: {
@@ -210,6 +237,14 @@ int main(int argc, char *argv[]) {
             return false;
         }
     } keyLogger;
+    Gamepad gamepad;
+    gamepad.start();
+    QObject::connect(&gamepad, &Gamepad::used, &backend, [&backend, &gamepad] {
+        backend.setPadStyle(gamepad.style());
+        backend.setUsingController(true);
+    });
+    keyLogger.backend = &backend;
+    keyLogger.gamepad = &gamepad;
     app.installEventFilter(&keyLogger);
 
     QQmlApplicationEngine engine;

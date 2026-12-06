@@ -9,6 +9,12 @@ FocusScope {
     id: panel
 
     signal closeRequested()
+
+    // Drawn at the size it is meant to be, not scaled up afterwards: a scaled
+    // picture goes soft and jagged on the software renderer.
+    property real zoom: 1
+    function u(size) { return Math.round(size * zoom) }
+
     signal settingsRequested()
 
     // The buttons that can take the keys, top to bottom, the Close button last.
@@ -30,8 +36,9 @@ FocusScope {
     }
     function step(by) { current = (current + by + count) % count }
 
-    Keys.onUpPressed: step(-1)
-    Keys.onDownPressed: step(1)
+    // Up and Down stop at the ends, so a held stick does not spin round; Tab goes round.
+    Keys.onUpPressed: current = Math.max(0, current - 1)
+    Keys.onDownPressed: current = Math.min(count - 1, current + 1)
     Keys.onTabPressed: (event) => step(event.modifiers & Qt.ShiftModifier ? -1 : 1)
     Keys.onBacktabPressed: step(-1)
     Keys.onReturnPressed: activate(current)
@@ -49,8 +56,8 @@ FocusScope {
         property string text
         property bool marked: false
         signal pressed()
-        implicitWidth: 110
-        implicitHeight: 36
+        implicitWidth: panel.u(110)
+        implicitHeight: panel.u(36)
         radius: theme.radius
         color: Qt.alpha(theme.foreground, marked ? 0.10 : (hover.hovered ? 0.08 : 0.06))
         border.width: marked ? 1 : 0
@@ -60,12 +67,15 @@ FocusScope {
         TapHandler { onTapped: button.pressed() }
     }
 
+    Control {
+        anchors.fill: parent
+        font.pixelSize: panel.u(14)
     ColumnLayout {
         anchors.centerIn: parent
-        width: Math.min(parent.width - 48, 620)
-        spacing: 10
+        width: Math.min(parent.width - panel.u(48), panel.u(620))
+        spacing: panel.u(10)
 
-        Label { text: qsTr("Set up your shops"); font.pixelSize: 18; font.bold: true }
+        Label { text: qsTr("Set up your shops"); font.pixelSize: panel.u(18); font.bold: true }
         Label {
             Layout.fillWidth: true
             text: qsTr("Omalaunch shows the games installed in these. Set up only the ones you use.")
@@ -80,20 +90,20 @@ FocusScope {
                 required property var modelData
                 readonly property int slot: panel.actionable.findIndex(shop => shop.id === modelData.id)
                 Layout.fillWidth: true
-                implicitHeight: 60
+                implicitHeight: panel.u(60)
                 radius: theme.radius
                 color: Qt.alpha(theme.foreground, 0.04)
                 RowLayout {
-                    anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
-                    spacing: 14
+                    anchors { fill: parent; leftMargin: panel.u(14); rightMargin: panel.u(12) }
+                    spacing: panel.u(14)
                     // Drawn like the buttons in the bottom bar: a glyph in the
                     // theme's text color, else the icon theme's picture, else
                     // the shop's first letter.
                     Item {
                         // As tall as the name and status beside it, so the room
                         // above and below matches the room to the left.
-                        implicitWidth: 32
-                        implicitHeight: 32
+                        implicitWidth: panel.u(32)
+                        implicitHeight: panel.u(32)
                         readonly property bool hasGlyph: row.modelData.glyph !== ""
                         readonly property bool hasIcon: !hasGlyph && row.modelData.icon !== ""
                         Label {
@@ -101,7 +111,7 @@ FocusScope {
                             visible: !parent.hasIcon
                             text: parent.hasGlyph ? row.modelData.glyph : row.modelData.name.charAt(0)
                             font.family: parent.hasGlyph ? backend.glyphFont : "monospace"
-                            font.pixelSize: parent.hasGlyph ? 32 : 20
+                            font.pixelSize: panel.u(parent.hasGlyph ? 32 : 20)
                         }
                         ToolButton {
                             anchors.fill: parent
@@ -111,20 +121,20 @@ FocusScope {
                             background: null
                             display: AbstractButton.IconOnly
                             icon.name: row.modelData.icon
-                            icon.width: 30
-                            icon.height: 30
+                            icon.width: panel.u(30)
+                            icon.height: panel.u(30)
                             icon.color: "transparent"
                         }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 2
+                        spacing: panel.u(2)
                         Label { text: row.modelData.name }
                         Label {
                             Layout.fillWidth: true
                             text: row.modelData.status
                             color: row.modelData.ready ? theme.accent : theme.subtle
-                            font.pixelSize: 12
+                            font.pixelSize: panel.u(12)
                             elide: Text.ElideRight
                         }
                     }
@@ -140,13 +150,31 @@ FocusScope {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.topMargin: 8
-            Label {
+            Layout.topMargin: panel.u(8)
+            Item {
                 Layout.fillWidth: true
-                text: backend.status ? backend.status : qsTr("F5 checks again, Esc closes")
-                color: theme.subtle
-                font.pixelSize: 12
-                elide: Text.ElideRight
+                implicitHeight: panel.u(22)
+                readonly property bool pad: backend.usingController && !backend.status
+                Label {
+                    anchors.fill: parent
+                    verticalAlignment: Text.AlignVCenter
+                    visible: !parent.pad
+                    text: backend.status ? backend.status : qsTr("F5 checks again, Esc closes")
+                    color: theme.subtle
+                    font.pixelSize: panel.u(12)
+                    elide: Text.ElideRight
+                }
+                PadHints {
+                    visible: parent.pad
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    size: panel.u(18)
+                    textSize: panel.u(12)
+                    items: [
+                        { button: "a", text: qsTr("choose") },
+                        { button: "b", text: qsTr("close") }
+                    ]
+                }
             }
             PanelButton {
                 text: qsTr("Close")
@@ -154,5 +182,6 @@ FocusScope {
                 onPressed: panel.closeRequested()
             }
         }
+    }
     }
 }

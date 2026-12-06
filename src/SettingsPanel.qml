@@ -3,34 +3,30 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// The settings, in a window of their own. Every change is written to
-// games.toml at once (only that line), so there is nothing to save.
-ApplicationWindow {
+// The settings, over the games window like the setup panel, so they look and
+// work the same in couch mode. Every change is written to games.toml at once
+// (only that line), so there is nothing to save. Esc closes it.
+FocusScope {
     id: win
+
+    signal closeRequested()
+
+    // Drawn at the size it is meant to be, not scaled up afterwards: a scaled
+    // picture goes soft and jagged on the software renderer.
+    property real zoom: 1
+    function u(size) { return Math.round(size * zoom) }
 
     // Asks the games window to show the setup panel.
     signal setupRequested()
 
-    // A fixed size, like the games window, so Hyprland floats it centered with
-    // no window rule. The height follows the content.
-    readonly property int fixedWidth: 600
-    readonly property int fixedHeight: content.implicitHeight + 48
-    width: fixedWidth
-    height: fixedHeight
-    minimumWidth: fixedWidth
-    maximumWidth: fixedWidth
-    minimumHeight: fixedHeight
-    maximumHeight: fixedHeight
-    visible: true
-    title: qsTr("Games settings")
-    color: theme.background
-    font.family: "monospace"
+    // The first control has the keys when the panel opens.
+    function open() { keepRow.forceActiveFocus(); flick.contentY = 0 }
 
-    Material.theme: theme.dark ? Material.Dark : Material.Light
-    Material.accent: theme.accent
-    Material.background: theme.background
-    Material.foreground: theme.foreground
-    Material.roundedScale: theme.radius
+    Rectangle { anchors.fill: parent; color: theme.background }
+    MouseArea { anchors.fill: parent }
+    Keys.onEscapePressed: win.closeRequested()
+    // Typing belongs to the search line, which is behind this.
+    Keys.onPressed: (event) => event.accepted = true
 
     // What is in games.toml now; refreshed after every change.
     property var values: backend.settings()
@@ -59,7 +55,7 @@ ApplicationWindow {
         property string text
         signal chosen(bool value)
         Layout.fillWidth: true
-        implicitHeight: 40
+        implicitHeight: win.u(40)
         activeFocusOnTab: true
         Keys.onSpacePressed: chosen(!on)
         Keys.onReturnPressed: chosen(!on)
@@ -74,41 +70,67 @@ ApplicationWindow {
             border.color: theme.accent
         }
         RowLayout {
-            anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
-            spacing: 12
+            anchors { fill: parent; leftMargin: win.u(12); rightMargin: win.u(12) }
+            spacing: win.u(12)
             Rectangle {
-                implicitWidth: 38
-                implicitHeight: 20
+                implicitWidth: win.u(38)
+                implicitHeight: win.u(20)
                 radius: height / 2
                 color: row.on ? theme.accent : Qt.alpha(theme.foreground, 0.25)
                 Rectangle {
-                    width: 14; height: 14; radius: 7
+                    width: win.u(14); height: width; radius: width / 2
                     anchors.verticalCenter: parent.verticalCenter
-                    x: row.on ? parent.width - width - 3 : 3
+                    x: row.on ? parent.width - width - win.u(3) : win.u(3)
                     color: row.on ? theme.background : theme.foreground
                 }
             }
             Label {
                 Layout.fillWidth: true
                 text: row.text
+                elide: Text.ElideRight
             }
         }
         TapHandler { onTapped: { row.forceActiveFocus(); row.chosen(!row.on) } }
     }
 
+    // The content scrolls when the window is too short for it, following the focus.
+    Control {
+        anchors.fill: parent
+        font.pixelSize: win.u(14)
+    Flickable {
+        id: flick
+        anchors.fill: parent
+        clip: true
+        contentWidth: width
+        contentHeight: content.implicitHeight + win.u(48)
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+
+        function reveal() {
+            const item = win.Window.window ? win.Window.window.activeFocusItem : null
+            if (!item || !win.visible || !win.activeFocus) return
+            const p = item.mapToItem(content, 0, 0)
+            const top = content.y + p.y - win.u(12)
+            const bottom = top + item.height + win.u(24)
+            if (top < contentY) contentY = Math.max(0, top)
+            else if (bottom > contentY + height) contentY = bottom - height
+        }
+        Connections {
+            target: win.Window.window
+            function onActiveFocusItemChanged() { flick.reveal() }
+        }
+
     ColumnLayout {
         id: content
-        // Escape closes the window from whichever control has the keys: it is not a
-        // shortcut, which would clash with the games window's own Escape.
-        focus: true
-        Keys.onEscapePressed: win.close()
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 24 }
-        spacing: 10
+        x: Math.round((flick.width - width) / 2)
+        y: win.u(24)
+        width: Math.min(flick.width - win.u(48), win.u(600))
+        spacing: win.u(10)
 
-        Label { text: qsTr("Settings"); font.pixelSize: 18; font.bold: true }
+        Label { text: qsTr("Settings"); font.pixelSize: win.u(18); font.bold: true }
 
         // ---- Battle.net
-        Label { text: qsTr("Battle.net"); color: theme.accent; Layout.topMargin: 8 }
+        Label { text: qsTr("Battle.net"); color: theme.accent; Layout.topMargin: win.u(8) }
 
         // Battle.net is found by itself; this only says where.
         Label {
@@ -117,22 +139,21 @@ ApplicationWindow {
             text: win.values.battlenetPrefix ? qsTr("Found in %1").arg(win.values.battlenetPrefix)
                                              : qsTr("No installed Battle.net found")
             color: theme.subtle
-            font.pixelSize: 12
+            font.pixelSize: win.u(12)
         }
 
-        Label { text: qsTr("Keep Battle.net running after a game closes"); color: theme.subtle; Layout.topMargin: 4 }
+        Label { text: qsTr("Keep Battle.net running after a game closes"); color: theme.subtle; Layout.topMargin: win.u(4) }
         // A row of choices, not a drop-down: nothing pops up, Left and Right pick,
         // and the choice is saved at once. It is one stop for Tab.
         FocusScope {
             id: keepRow
             objectName: "keepRow"
             Layout.fillWidth: true
-            implicitHeight: 40
+            implicitHeight: win.u(40)
             activeFocusOnTab: true
             KeyNavigation.tab: coversRow
             KeyNavigation.down: coversRow
             KeyNavigation.backtab: closeButton
-            KeyNavigation.up: closeButton
             readonly property int index: Math.max(0, win.keepChoices.indexOf(win.values.keepMinutes))
             function pick(i) {
                 const n = Math.max(0, Math.min(win.keepChoices.length - 1, i))
@@ -150,15 +171,15 @@ ApplicationWindow {
             }
             Row {
                 anchors.fill: parent
-                anchors.margins: 4
-                spacing: 4
+                anchors.margins: win.u(4)
+                spacing: win.u(4)
                 Repeater {
                     model: win.keepChoices
                     delegate: Rectangle {
                         id: choice
                         required property int modelData
                         required property int index
-                        width: (parent.width - 4 * (win.keepChoices.length - 1)) / win.keepChoices.length
+                        width: (parent.width - win.u(4) * (win.keepChoices.length - 1)) / win.keepChoices.length
                         height: parent.height
                         radius: theme.radius
                         readonly property bool chosen: modelData === win.values.keepMinutes
@@ -180,12 +201,12 @@ ApplicationWindow {
             Layout.fillWidth: true
             text: qsTr("Starting Battle.net takes 6 to 10 seconds. Kept running it uses memory, but the next game starts at once.")
             color: theme.subtle
-            font.pixelSize: 12
+            font.pixelSize: win.u(12)
             wrapMode: Text.WordWrap
         }
 
         // ---- Covers
-        Label { text: qsTr("Cover art"); color: theme.accent; Layout.topMargin: 12 }
+        Label { text: qsTr("Cover art"); color: theme.accent; Layout.topMargin: win.u(12) }
         SwitchRow {
             id: coversRow
             objectName: "coversRow"
@@ -199,12 +220,12 @@ ApplicationWindow {
         }
 
         // ---- Heroic
-        Label { text: qsTr("Heroic (Epic and GOG)"); color: theme.accent; Layout.topMargin: 12 }
+        Label { text: qsTr("Heroic (Epic and GOG)"); color: theme.accent; Layout.topMargin: win.u(12) }
         SwitchRow {
             id: heroicRow
             objectName: "heroicRow"
-            KeyNavigation.tab: setupButton
-            KeyNavigation.down: setupButton
+            KeyNavigation.tab: couchRow
+            KeyNavigation.down: couchRow
             KeyNavigation.backtab: coversRow
             KeyNavigation.up: coversRow
             text: qsTr("Show games installed in Heroic")
@@ -215,37 +236,131 @@ ApplicationWindow {
             visible: !win.values.heroicFound
             text: qsTr("Heroic was not found on this computer")
             color: theme.subtle
-            font.pixelSize: 12
+            font.pixelSize: win.u(12)
+        }
+
+        // ---- Couch mode
+        Label { text: qsTr("Couch mode"); color: theme.accent; Layout.topMargin: win.u(12) }
+        SwitchRow {
+            id: couchRow
+            objectName: "couchRow"
+            KeyNavigation.tab: couchPadRow
+            KeyNavigation.down: couchPadRow
+            KeyNavigation.backtab: heroicRow
+            KeyNavigation.up: heroicRow
+            text: qsTr("Always open in couch mode")
+            on: win.values.couchDefault
+            onChosen: (value) => backend.setSetting("couch.default", value)
+        }
+        SwitchRow {
+            id: couchPadRow
+            objectName: "couchPadRow"
+            KeyNavigation.tab: hotkeyRow
+            KeyNavigation.down: hotkeyRow
+            KeyNavigation.backtab: couchRow
+            KeyNavigation.up: couchRow
+            text: qsTr("Open in couch mode when opened with the controller")
+            on: win.values.couchController
+            onChosen: (value) => backend.setSetting("couch.controller", value)
+        }
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("F11 switches couch mode on or off at any time. `omalaunch --couch` opens it from a menu entry or key binding.")
+            color: theme.subtle
+            font.pixelSize: win.u(12)
+            wrapMode: Text.WordWrap
+        }
+
+        // ---- Controller
+        Label { text: qsTr("Controller"); color: theme.accent; Layout.topMargin: win.u(12) }
+        SwitchRow {
+            id: hotkeyRow
+            objectName: "hotkeyRow"
+            KeyNavigation.tab: guideRow
+            KeyNavigation.down: guideRow
+            KeyNavigation.backtab: couchPadRow
+            KeyNavigation.up: couchPadRow
+            text: qsTr("Holding Back for half a second opens Omalaunch")
+            on: win.values.gamepadHotkey
+            onChosen: (value) => backend.setSetting("gamepad.hotkey", value)
+        }
+        SwitchRow {
+            id: guideRow
+            objectName: "guideRow"
+            KeyNavigation.tab: overGamesRow
+            KeyNavigation.down: overGamesRow
+            KeyNavigation.backtab: hotkeyRow
+            KeyNavigation.up: hotkeyRow
+            text: qsTr("Use a tap of the Guide button instead (Steam also uses it)")
+            on: win.values.gamepadGuide
+            onChosen: (value) => backend.setSetting("gamepad.use_guide", value)
+        }
+        SwitchRow {
+            id: overGamesRow
+            objectName: "overGamesRow"
+            KeyNavigation.tab: setupButton
+            KeyNavigation.down: setupButton
+            KeyNavigation.backtab: guideRow
+            KeyNavigation.up: guideRow
+            text: qsTr("Also while a game is in front")
+            on: win.values.gamepadOverGames
+            onChosen: (value) => backend.setSetting("gamepad.over_games", value)
+        }
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("It listens only while a controller is connected. Run `omalaunch --controllers` to see what the app makes of yours.")
+            color: theme.subtle
+            font.pixelSize: win.u(12)
+            wrapMode: Text.WordWrap
         }
 
         // ---- Footer
         Label {
             Layout.fillWidth: true
-            Layout.topMargin: 12
+            Layout.topMargin: win.u(12)
             text: qsTr("Saved in %1").arg(win.values.configPath)
             color: theme.subtle
-            font.pixelSize: 12
+            font.pixelSize: win.u(12)
             elide: Text.ElideMiddle
         }
         RowLayout {
             Layout.fillWidth: true
-            Label {
+            Item {
                 Layout.fillWidth: true
-                text: qsTr("Tab or Up and Down to move, Esc to close")
-                color: theme.subtle
-                font.pixelSize: 12
-                elide: Text.ElideRight
+                implicitHeight: win.u(22)
+                Label {
+                    anchors.fill: parent
+                    verticalAlignment: Text.AlignVCenter
+                    visible: !backend.usingController
+                    text: qsTr("Tab or Up and Down to move, Esc to close")
+                    color: theme.subtle
+                    font.pixelSize: win.u(12)
+                    elide: Text.ElideRight
+                }
+                PadHints {
+                    visible: backend.usingController
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    size: win.u(18)
+                    textSize: win.u(12)
+                    items: [
+                        { button: "dpad", text: qsTr("move") },
+                        { button: "a", text: qsTr("choose") },
+                        { button: "b", text: qsTr("close") }
+                    ]
+                }
             }
             FocusScope {
                 id: setupButton
                 objectName: "setupButton"
-                implicitWidth: 140
-                implicitHeight: 36
+                implicitWidth: win.u(140)
+                implicitHeight: win.u(36)
                 activeFocusOnTab: true
                 KeyNavigation.tab: closeButton
                 KeyNavigation.down: closeButton
-                KeyNavigation.backtab: heroicRow
-                KeyNavigation.up: heroicRow
+                KeyNavigation.right: closeButton
+                KeyNavigation.backtab: overGamesRow
+                KeyNavigation.up: overGamesRow
                 Keys.onReturnPressed: win.setupRequested()
                 Keys.onSpacePressed: win.setupRequested()
                 Rectangle {
@@ -262,15 +377,15 @@ ApplicationWindow {
             FocusScope {
                 id: closeButton
                 objectName: "closeButton"
-                implicitWidth: 96
-                implicitHeight: 36
+                implicitWidth: win.u(96)
+                implicitHeight: win.u(36)
                 activeFocusOnTab: true
                 KeyNavigation.tab: keepRow
-                KeyNavigation.down: keepRow
+                KeyNavigation.left: setupButton
                 KeyNavigation.backtab: setupButton
                 KeyNavigation.up: setupButton
-                Keys.onReturnPressed: win.close()
-                Keys.onSpacePressed: win.close()
+                Keys.onReturnPressed: win.closeRequested()
+                Keys.onSpacePressed: win.closeRequested()
                 Rectangle {
                     anchors.fill: parent
                     radius: theme.radius
@@ -280,12 +395,10 @@ ApplicationWindow {
                 }
                 Label { anchors.centerIn: parent; text: qsTr("Close") }
                 HoverHandler { id: closeHover }
-                TapHandler { onTapped: win.close() }
+                TapHandler { onTapped: win.closeRequested() }
             }
         }
     }
-
-    // The first control has the keys when the window opens, so Tab and the arrows
-    // work at once.
-    Component.onCompleted: keepRow.forceActiveFocus()
+    }
+    }
 }

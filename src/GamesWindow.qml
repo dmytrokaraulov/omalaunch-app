@@ -24,8 +24,6 @@ ApplicationWindow {
     property bool couch: false
     readonly property real zoom: couch ? Math.max(1.4, Screen.height / 720) : 1
     function px(size) { return Math.round(size * zoom) }
-    // Labels and controls inherit this; outside couch mode the style's own size stays.
-    Binding { target: win; property: "font.pixelSize"; value: win.px(14); when: win.couch }
     function applyCouch() {
         if (couch) {
             showFullScreen()
@@ -52,6 +50,17 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
 
     property bool helpVisible: false
+    // The on-screen keyboard, for typing a search with a controller.
+    property bool keyboardVisible: false
+    function openKeyboard() {
+        helpVisible = false
+        keyboardVisible = true
+        osk.open()
+    }
+    function closeKeyboard() {
+        keyboardVisible = false
+        grid.forceActiveFocus()
+    }
     // The setup panel comes up by itself only when there is nothing to show.
     property bool setupVisible: false
     function openSetup() {
@@ -76,6 +85,7 @@ ApplicationWindow {
         backend.note("window " + (active ? "focused" : "lost focus"))
         if (!active) return
         // Coming back from an installer or a shop: look again.
+        if (settingsVisible) return
         if (setupVisible) { backend.reload(); setup.forceActiveFocus() }
         else ensureFocus()
     }
@@ -119,6 +129,7 @@ ApplicationWindow {
     // when the window gets focus and neither the search nor the grid holds it,
     // the grid takes it.
     function ensureFocus() {
+        if (keyboardVisible) return
         if (!search.activeFocus && !grid.activeFocus && !bar.activeFocus)
             grid.forceActiveFocus()
     }
@@ -155,8 +166,6 @@ ApplicationWindow {
         grid.forceActiveFocus()
     }
 
-    // The settings window is made when asked for and destroyed when closed. It
-    // belongs to this window, so it goes away with it.
     // What a bar button looks like when it has the keys: the stronger fill and thin
     // accent border the search line gets, so focus reads the same everywhere.
     component FocusMark: Rectangle {
@@ -168,27 +177,43 @@ ApplicationWindow {
         border.color: theme.accent
     }
 
-    property var settingsWindow: null
-    Component { id: settingsComponent; SettingsWindow {} }
-    function openSettings() {
-        if (settingsWindow) {
-            settingsWindow.raise()
-            settingsWindow.requestActivate()
-            return
+    // A glyph from the icon font, centered by the ink it draws and not by the
+    // advance width of its character, which is off-center for many icons.
+    component Glyph: Item {
+        id: glyph
+        property string text
+        property string family
+        property real size: 18
+        anchors.fill: parent
+        TextMetrics {
+            id: metrics
+            text: glyph.text
+            font.family: glyph.family
+            font.pixelSize: glyph.size
         }
+        Text {
+            x: Math.round((glyph.width - metrics.tightBoundingRect.width) / 2 - (metrics.tightBoundingRect.x - metrics.boundingRect.x))
+            y: Math.round((glyph.height - metrics.tightBoundingRect.height) / 2 - (metrics.tightBoundingRect.y - metrics.boundingRect.y))
+            text: glyph.text
+            font: metrics.font
+            color: theme.foreground
+        }
+    }
+
+    // The settings are a panel over this window, like the setup panel.
+    property bool settingsVisible: false
+    function openSettings() {
+        if (settingsVisible) return
         backend.note("settings opened")
-        settingsWindow = settingsComponent.createObject(win, { "transientParent": win })
-        settingsWindow.setupRequested.connect(function() {
-            win.settingsWindow.close()
-            Qt.callLater(win.openSetup)
-        })
-        settingsWindow.visibleChanged.connect(function() {
-            if (win.settingsWindow && !win.settingsWindow.visible) {
-                backend.note("settings closed")
-                win.settingsWindow.destroy()
-                win.settingsWindow = null
-            }
-        })
+        helpVisible = false
+        settingsVisible = true
+        settings.open()
+    }
+    function closeSettings() {
+        settingsVisible = false
+        backend.note("settings closed")
+        if (setupVisible) setup.forceActiveFocus()
+        else grid.forceActiveFocus()
     }
 
     function bringBack() {
@@ -196,22 +221,39 @@ ApplicationWindow {
         win.raise(); win.requestActivate()
     }
 
+    // What the keyboard types goes into the search line, which filters at once.
+    function typeIntoSearch(text) {
+        search.text += text
+        search.cursorPosition = search.length
+    }
+    function eraseFromSearch() { search.text = search.text.slice(0, -1) }
+
     // Typing never needs a shortcut key: any letter goes to the search box.
     Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; onActivated: { win.quitting = true; Qt.quit() } }
-    // Qt counts the settings window as part of this one for shortcuts, so while it
-    // is open these two step aside and its own Escape closes only it.
-    Shortcut { sequence: "F1"; context: Qt.WindowShortcut; enabled: !win.settingsWindow && !win.setupVisible; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "Ctrl+,"; context: Qt.WindowShortcut; onActivated: win.openSettings() }
-    Shortcut { sequence: "F11"; context: Qt.WindowShortcut; enabled: !win.settingsWindow; onActivated: win.couch = !win.couch }
+    Shortcut { sequence: "F1"; context: Qt.WindowShortcut; enabled: !win.settingsVisible && !win.setupVisible; onActivated: { if (win.keyboardVisible) win.typeIntoSearch(" "); else win.helpVisible = !win.helpVisible } }
+    Shortcut { sequence: "Ctrl+,"; context: Qt.WindowShortcut; onActivated: { if (win.keyboardVisible) win.closeKeyboard(); else win.openSettings() } }
+    // Ctrl+F is the controller's X: the keyboard for a search, Delete while it is up.
+    Shortcut {
+        sequence: "Ctrl+F"
+        context: Qt.WindowShortcut
+        enabled: !win.settingsVisible && !win.setupVisible
+        onActivated: {
+            if (win.keyboardVisible) win.eraseFromSearch()
+            else if (backend.usingController) win.openKeyboard()
+            else win.goToSearch()
+        }
+    }
+    Shortcut { sequence: "F11"; context: Qt.WindowShortcut; onActivated: win.couch = !win.couch }
     Shortcut { sequence: "F5"; context: Qt.ApplicationShortcut; onActivated: backend.reload() }
     // Escape peels one layer off at a time, like Omarchy's own launcher: the help,
     // then the search text, then the app.
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
-        enabled: !win.settingsWindow
         onActivated: {
-            if (win.helpVisible) win.helpVisible = false
+            if (win.keyboardVisible) win.closeKeyboard()
+            else if (win.helpVisible) win.helpVisible = false
+            else if (win.settingsVisible) win.closeSettings()
             else if (win.setupVisible) win.closeSetup()
             else if (search.text.length > 0) search.text = ""
             else win.leave()
@@ -269,8 +311,10 @@ ApplicationWindow {
                     radius: theme.radius
                     // Like Omarchy's own text fields: a stronger fill and a thin
                     // accent border show that the search line has the keys.
-                    color: Qt.alpha(theme.foreground, search.activeFocus ? 0.10 : 0.06)
-                    border.width: search.activeFocus ? 1 : 0
+                    color: Qt.alpha(theme.foreground, search.activeFocus || win.keyboardVisible ? 0.10 : 0.06)
+                    // Thin in the normal window; in couch mode close to the game
+                    // selection frame, a little thinner, to be found from the sofa.
+                    border.width: search.activeFocus || win.keyboardVisible ? (win.couch ? Math.round(win.zoom * 2.5) : 1) : 0
                     border.color: theme.accent
 
                     // A TextInput, not a Text, so input methods (fcitx5) can compose into it.
@@ -312,16 +356,18 @@ ApplicationWindow {
                         // Down or Tab goes to the games, Up or Shift+Tab to the bottom bar;
                         // the games' first row and the bar's Down come here. Left and
                         // Right have nothing to move in a search line, so they do nothing.
-                        Keys.onDownPressed: win.goToGames()
+                        Keys.onDownPressed: (event) => { if (!event.isAutoRepeat) win.goToGames() }
                         Keys.onTabPressed: (event) => { if (event.modifiers & Qt.ShiftModifier) win.goToSettings(); else win.goToGames() }
-                        Keys.onUpPressed: win.goToBar()
+                        Keys.onUpPressed: (event) => { if (!event.isAutoRepeat) win.goToBar() }
                         Keys.onBacktabPressed: win.goToSettings()
-                        Keys.onReturnPressed: backend.launch(grid.currentIndex)
+                        // With a controller, Enter here brings up the keyboard.
+                        Keys.onReturnPressed: { if (backend.usingController) win.openKeyboard(); else backend.launch(grid.currentIndex) }
                     }
                 }
 
                 Label {
                     text: qsTr("%n games", "", backend.count)
+                    font.pixelSize: win.px(14)
                     color: theme.subtle
                 }
             }
@@ -383,9 +429,9 @@ ApplicationWindow {
                 Keys.onLeftPressed: move(-1)
                 Keys.onRightPressed: move(1)
                 // Up from the first row goes to the search box.
-                Keys.onUpPressed: { if (currentIndex < columns) win.goToSearch(); else move(-columns) }
+                Keys.onUpPressed: (event) => { if (currentIndex < columns) { if (!event.isAutoRepeat) win.goToSearch() } else move(-columns) }
                 // Down from the last row, where no card is below, goes to the bar.
-                Keys.onDownPressed: { if (count === 0 || currentIndex + columns >= count) win.goToBar(); else move(columns) }
+                Keys.onDownPressed: (event) => { if (count === 0 || currentIndex + columns >= count) { if (!event.isAutoRepeat) win.goToBar() } else move(columns) }
                 // Shift+Tab arrives as Backtab on most keyboards, as Tab with Shift on others.
                 Keys.onTabPressed: (event) => { if (event.modifiers & Qt.ShiftModifier) win.goToSearch(); else win.goToShops() }
                 Keys.onBacktabPressed: win.goToSearch()
@@ -494,6 +540,7 @@ ApplicationWindow {
                     anchors.centerIn: parent
                     visible: grid.count === 0
                     color: theme.subtle
+                    font.pixelSize: win.px(14)
                     text: backend.filter ? qsTr("No games match")
                                          : qsTr("No installed games found. Set up shops in the settings (Ctrl+,).")
                 }
@@ -527,8 +574,8 @@ ApplicationWindow {
                 Keys.onReturnPressed: activate()
                 Keys.onEnterPressed: activate()
                 Keys.onSpacePressed: activate()
-                Keys.onUpPressed: win.goToLastRow()
-                Keys.onDownPressed: win.goToSearch()
+                Keys.onUpPressed: (event) => { if (!event.isAutoRepeat) win.goToLastRow() }
+                Keys.onDownPressed: (event) => { if (!event.isAutoRepeat) win.goToSearch() }
                 // Tab: shops, then settings, then search. Shift+Tab: back the same way.
                 function forward() { if (current < shops) win.goToSettings(); else win.goToSearch() }
                 function backward() {
@@ -555,16 +602,15 @@ ApplicationWindow {
                             implicitWidth: win.px(34)
                             implicitHeight: win.px(34)
                             padding: 0
-                            // The glyph's left edge lines up with the cards' edge, not the
-                            // edge of the button around it.
-                            Layout.leftMargin: index === 0 ? -win.px(8) : 0
+                            // The first box lines up with the cards' left edge.
                             // In order of preference: a brand glyph from the Nerd Font, which
                             // takes the theme's text color like Omarchy's own icons; the
                             // icon theme's picture; the shop's first letter.
                             readonly property bool hasGlyph: modelData.glyph !== ""
-                            text: hasGlyph ? modelData.glyph : modelData.name.charAt(0)
-                            font.family: hasGlyph ? backend.glyphFont : win.font.family
-                            font.pixelSize: win.px(hasGlyph ? 18 : 14)
+                            // A glyph is drawn by the Glyph below, centered in the box.
+                            text: hasGlyph ? "" : modelData.name.charAt(0)
+                            font.pixelSize: win.px(14)
+                            Accessible.name: modelData.name
                             icon.name: hasGlyph ? "" : modelData.icon
                             icon.width: win.px(22)
                             icon.height: win.px(22)
@@ -575,16 +621,43 @@ ApplicationWindow {
                             ToolTip.delay: 400
                             ToolTip.text: qsTr("Open %1").arg(modelData.name)
                             onClicked: backend.openStore(modelData.id)
+                            Glyph { visible: storeButton.hasGlyph; text: modelData.glyph; family: backend.glyphFont; size: win.px(18) }
                             FocusMark { active: bar.activeFocus && bar.current === storeButton.index }
                         }
                     }
 
-                    Label {
+                    // The hints: keys for a keyboard, pictures of the buttons for a controller.
+                    Item {
+                        id: hint
                         Layout.fillWidth: true
-                        Layout.leftMargin: 4
-                        text: backend.status ? backend.status : qsTr("Type to search, Enter to play, Esc to close, F1 for help")
-                        color: theme.subtle
-                        elide: Text.ElideRight
+                        // Room between the shop buttons and the hints.
+                        Layout.leftMargin: win.px(20)
+                        implicitHeight: win.px(24)
+                        readonly property bool pad: backend.usingController && !backend.status
+                        Label {
+                            anchors.fill: parent
+                            verticalAlignment: Text.AlignVCenter
+                            visible: !hint.pad
+                            text: backend.status ? backend.status : qsTr("Type to search, Enter to play, Esc to close, F1 for help")
+                            color: theme.subtle
+                            font.pixelSize: win.px(14)
+                            elide: Text.ElideRight
+                        }
+                        PadHints {
+                            visible: hint.pad
+                            width: parent.width
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: win.px(20)
+                            textSize: win.px(14)
+                            items: [
+                                { button: "a", text: qsTr("play") },
+                                { button: "b", text: qsTr("close") },
+                                { button: "x", text: qsTr("search") },
+                                { button: "y", text: qsTr("help") },
+                                { button: "back", text: "" },
+                                { button: "start", text: win.couch ? qsTr("normal window") : qsTr("couch mode") }
+                            ]
+                        }
                     }
 
                     ToolButton {
@@ -593,16 +666,19 @@ ApplicationWindow {
                         implicitWidth: win.px(34)
                         implicitHeight: win.px(34)
                         padding: 0
-                        // The glyph's right edge lines up with the last card's edge.
-                        Layout.rightMargin: -win.px(8)
+                        // The box lines up with the last card's right edge.
                         // Omarchy's own settings icon, the one its menu uses for Setup.
-                        text: backend.glyphFont ? "\uE615" : "\u2699"
-                        font.family: backend.glyphFont ? backend.glyphFont : win.font.family
-                        font.pixelSize: win.px(18)
+                        text: ""
+                        Accessible.name: qsTr("Settings")
                         ToolTip.visible: hovered
                         ToolTip.delay: 400
                         ToolTip.text: qsTr("Settings (Ctrl+,)")
                         onClicked: win.openSettings()
+                        Glyph {
+                            text: backend.glyphFont ? "\uE615" : "\u2699"
+                            family: backend.glyphFont ? backend.glyphFont : win.font.family
+                            size: win.px(18)
+                        }
                         FocusMark { active: bar.activeFocus && bar.current === backend.stores.length }
                     }
                 }
@@ -610,31 +686,48 @@ ApplicationWindow {
         }
     }
 
+    OnScreenKeyboard {
+        id: osk
+        zoom: win.zoom
+        visible: win.keyboardVisible
+        width: Math.min(parent.width - win.px(32), win.px(780))
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: win.px(16) }
+        onTyped: (text) => win.typeIntoSearch(text)
+        onErased: win.eraseFromSearch()
+        onCleared: search.text = ""
+        onDoneRequested: win.closeKeyboard()
+    }
+
     SetupPanel {
         id: setup
-        width: parent.width / win.zoom
-        height: parent.height / win.zoom
-        scale: win.zoom
-        transformOrigin: Item.TopLeft
+        anchors.fill: parent
+        zoom: win.zoom
         visible: win.setupVisible
         onCloseRequested: win.closeSetup()
         onSettingsRequested: win.openSettings()
     }
 
-    Rectangle {
-        width: parent.width / win.zoom
-        height: parent.height / win.zoom
-        scale: win.zoom
-        transformOrigin: Item.TopLeft
+    SettingsPanel {
+        id: settings
+        anchors.fill: parent
+        zoom: win.zoom
+        visible: win.settingsVisible
+        onCloseRequested: win.closeSettings()
+        onSetupRequested: { win.settingsVisible = false; Qt.callLater(win.openSetup) }
+    }
+
+    Control {
+        anchors.fill: parent
+        font.pixelSize: win.px(14)
         visible: win.helpVisible
-        color: Qt.alpha(theme.background, 0.85)
+        background: Rectangle { color: Qt.alpha(theme.background, 0.85) }
 
         MouseArea { anchors.fill: parent; onClicked: win.helpVisible = false }
 
         Rectangle {
             anchors.centerIn: parent
-            width: Math.min(parent.width - 32, 540)
-            height: help.implicitHeight + 40
+            width: Math.min(parent.width - win.px(32), win.px(540))
+            height: help.implicitHeight + win.px(40)
             radius: theme.radius
             color: theme.surface
             border.color: theme.accent
@@ -642,12 +735,21 @@ ApplicationWindow {
 
             ColumnLayout {
                 id: help
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 20 }
-                spacing: 8
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: win.px(20) }
+                spacing: win.px(8)
 
-                Label { text: qsTr("Shortcuts"); font.bold: true; font.pixelSize: 16 }
+                Label { text: qsTr("Shortcuts"); font.bold: true; font.pixelSize: win.px(16) }
                 Repeater {
-                    model: [
+                    model: backend.usingController ? [
+                        [["dpad", "stick"], qsTr("Move between games")],
+                        [["a"], qsTr("Play the selected game")],
+                        [["b"], qsTr("Back, then quit")],
+                        [["lb", "rb"], qsTr("Previous, next area: games, shops, settings, search")],
+                        [["x"], qsTr("Search, with the on-screen keyboard")],
+                        [["y"], qsTr("Show or hide this help")],
+                        [["start"], qsTr("Settings")],
+                        [["back", "start"], qsTr("Couch mode on or off")]
+                    ] : [
                         [qsTr("Type"), qsTr("Search")],
                         [qsTr("Down, Tab"), qsTr("From search to the games")],
                         [qsTr("Up"), qsTr("From the first row to search")],
@@ -664,7 +766,22 @@ ApplicationWindow {
                     delegate: RowLayout {
                         required property var modelData
                         Layout.fillWidth: true
-                        Label { text: modelData[0]; Layout.preferredWidth: 130; color: theme.accent }
+                        // A word for a key; for a controller, pictures of its buttons.
+                        Label {
+                            visible: typeof modelData[0] === "string"
+                            text: typeof modelData[0] === "string" ? modelData[0] : ""
+                            Layout.preferredWidth: win.px(130)
+                            color: theme.accent
+                        }
+                        Row {
+                            visible: typeof modelData[0] !== "string"
+                            Layout.preferredWidth: win.px(130)
+                            spacing: win.px(6)
+                            Repeater {
+                                model: typeof modelData[0] === "string" ? [] : modelData[0]
+                                delegate: PadButton { required property string modelData; name: modelData; style: backend.padStyle; size: win.px(22) }
+                            }
+                        }
                         Label { text: modelData[1]; Layout.fillWidth: true; elide: Text.ElideRight }
                     }
                 }
