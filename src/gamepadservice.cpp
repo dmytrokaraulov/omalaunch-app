@@ -66,8 +66,8 @@ void hotkeyPressed() {
     }
     auto bus = QDBusConnection::sessionBus();
     if (bus.isConnected() && bus.interface()->isServiceRegistered("org.omalaunch.Games")) {
-        qCInfo(lcApp) << "hotkey pressed; asking the open Omalaunch to show or hide";
-        bus.call(QDBusMessage::createMethodCall("org.omalaunch.Games", "/Games", "org.omalaunch.Games", "ToggleFrom")
+        qCInfo(lcApp) << "hotkey pressed; asking the open Omalaunch to show";
+        bus.call(QDBusMessage::createMethodCall("org.omalaunch.Games", "/Games", "org.omalaunch.Games", "ShowFrom")
                      << QStringLiteral("controller"),
                  QDBus::NoBlock);
     } else {
@@ -105,11 +105,13 @@ int run(int argc, char *argv[]) {
         sinceHotkey.restart();
         hotkeyPressed();
     };
-    // Holding Back for a second: steady with Steam running, which takes the
-    // Guide button for itself. A shorter press, like Back with Start, is left alone.
+    // Holding Back for half a second: steady with Steam running, which takes the
+    // Guide button for itself. Any other button pressed meanwhile cancels it, so
+    // Back with Start (couch mode) never opens anything. It only opens Omalaunch;
+    // B closes it.
     QTimer holdBack;
     holdBack.setSingleShot(true);
-    holdBack.setInterval(1000);
+    holdBack.setInterval(500);
     QObject::connect(&holdBack, &QTimer::timeout, &app, fire);
     QObject::connect(&pad, &Gamepad::buttonChanged, &app, [&](int button, bool down) {
         if (button == SDL_GAMEPAD_BUTTON_GUIDE && down) {
@@ -120,6 +122,8 @@ int run(int argc, char *argv[]) {
                 holdBack.start();
             else
                 holdBack.stop();
+        } else if (down) {
+            holdBack.stop();
         }
     });
     // The service ends a few seconds after the last controller goes; the udev

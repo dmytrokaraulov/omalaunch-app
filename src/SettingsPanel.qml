@@ -280,7 +280,7 @@ FocusScope {
             KeyNavigation.down: guideRow
             KeyNavigation.backtab: couchPadRow
             KeyNavigation.up: couchPadRow
-            text: qsTr("Holding Back for a second opens and closes Omalaunch")
+            text: qsTr("Holding Back for half a second opens Omalaunch")
             on: win.values.gamepadHotkey
             onChosen: (value) => backend.setSetting("gamepad.hotkey", value)
         }

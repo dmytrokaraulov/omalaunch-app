@@ -381,15 +381,9 @@ private slots:
         QVERIFY(backend.setSetting("gamepad.hotkey", false));
         QVERIFY(!backend.settings().value("gamepadHotkey").toBool());
 
-        // The hotkey closes a window that has the focus, and shows one that has not.
-        QSignalSpy closing(&backend, &Backend::closeRequested);
+        // The hotkey only shows the window.
         QSignalSpy showing(&backend, &Backend::showRequested);
-        backend.setWindowActive(true);
-        backend.ToggleFrom("controller");
-        QCOMPARE(closing.count(), 1);
-        QCOMPARE(showing.count(), 0);
-        backend.setWindowActive(false);
-        backend.ToggleFrom("controller");
+        backend.ShowFrom("controller");
         QCOMPARE(showing.count(), 1);
     }
 

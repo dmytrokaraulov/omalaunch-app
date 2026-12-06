@@ -113,14 +113,6 @@ void Backend::ShowFrom(const QString &source) {
     emit showRequested(source);
 }
 
-void Backend::ToggleFrom(const QString &source) {
-    if (m_windowActive) {
-        qCInfo(lcApp) << "the controller's hotkey closes the window";
-        emit closeRequested();
-    } else {
-        ShowFrom(source);
-    }
-}
 
 void Backend::frameShown() {
     qCInfo(lcPerf) << "window drew its first frame," << Log::uptimeMs() << "ms after the app started";

@@ -27,7 +27,6 @@ QtObject {
             return
         window.destroy()
         window = null
-        backend.setWindowActive(false)
         theme.active = false
         gc()
         backend.trimMemory()
@@ -48,8 +47,6 @@ QtObject {
             app.open()
         }
         function onKeepEnded() { if (!app.window && !backend.supervising()) Qt.quit() }
-        // The controller's hotkey pressed while the window has the focus.
-        function onCloseRequested() { if (app.window) app.window.leave() }
         function onHandedOver() { if (!backend.supervising()) Qt.quit() }
         // A second copy of the app asked for the window.
         // A copy started with --couch, or the controller's hotkey, may also ask for couch mode.
