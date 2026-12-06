@@ -630,7 +630,8 @@ ApplicationWindow {
                     Item {
                         id: hint
                         Layout.fillWidth: true
-                        Layout.leftMargin: 4
+                        // Room between the shop buttons and the hints.
+                        Layout.leftMargin: win.px(20)
                         implicitHeight: win.px(24)
                         readonly property bool pad: backend.usingController && !backend.status
                         Label {

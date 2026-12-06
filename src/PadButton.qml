@@ -45,14 +45,22 @@ Item {
         border.color: button.edge
     }
 
-    Text {
-        visible: button.label !== ""
-        anchors.centerIn: parent
+    // Centered by what is drawn, not by the font's line box, which sits a little
+    // off for letters and much more for the PlayStation symbols.
+    TextMetrics {
+        id: metrics
         text: button.label
-        color: button.ink
         font.family: "monospace"
         font.bold: true
         font.pixelSize: Math.round(button.size * (button.face ? (button.style === "playstation" ? 0.8 : 0.62) : 0.5))
+    }
+    Text {
+        visible: button.label !== ""
+        x: Math.round((button.width - metrics.tightBoundingRect.width) / 2 - (metrics.tightBoundingRect.x - metrics.boundingRect.x))
+        y: Math.round((button.height - metrics.tightBoundingRect.height) / 2 - (metrics.tightBoundingRect.y - metrics.boundingRect.y))
+        text: button.label
+        color: button.ink
+        font: metrics.font
     }
 
     // Start: the three lines of a menu.
