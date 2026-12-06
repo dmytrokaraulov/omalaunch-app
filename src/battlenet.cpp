@@ -555,8 +555,8 @@ void BattleNetSession::keepRunning() {
     setState(Keeping);
     // Watched every second from here, so a Battle.net closed by hand is noticed.
     m_timer.start();
-    m_keptMessage = tr("%1 closed, Battle.net kept ready for %2 min").arg(m_name).arg(minutes);
-    emit status(m_keptMessage);
+    // Nothing is said about it: the game closing is all the news there is.
+    m_keptMessage.clear();
     emit finished(true);
 }
 
