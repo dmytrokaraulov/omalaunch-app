@@ -325,12 +325,30 @@ FocusScope {
         }
         RowLayout {
             Layout.fillWidth: true
-            Label {
+            Item {
                 Layout.fillWidth: true
-                text: backend.usingController ? qsTr("D-pad to move, A to choose, B to close") : qsTr("Tab or Up and Down to move, Esc to close")
-                color: theme.subtle
-                font.pixelSize: win.u(12)
-                elide: Text.ElideRight
+                implicitHeight: win.u(22)
+                Label {
+                    anchors.fill: parent
+                    verticalAlignment: Text.AlignVCenter
+                    visible: !backend.usingController
+                    text: qsTr("Tab or Up and Down to move, Esc to close")
+                    color: theme.subtle
+                    font.pixelSize: win.u(12)
+                    elide: Text.ElideRight
+                }
+                PadHints {
+                    visible: backend.usingController
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    size: win.u(18)
+                    textSize: win.u(12)
+                    items: [
+                        { button: "dpad", text: qsTr("move") },
+                        { button: "a", text: qsTr("choose") },
+                        { button: "b", text: qsTr("close") }
+                    ]
+                }
             }
             FocusScope {
                 id: setupButton

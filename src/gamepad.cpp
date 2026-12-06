@@ -102,6 +102,7 @@ void Gamepad::poll() {
         case SDL_EVENT_GAMEPAD_BUTTON_UP: {
             const bool down = event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
             qCDebug(lcApp) << "controller button" << event.gbutton.button << (down ? "down" : "up");
+            noteStyle(event.gbutton.which);
             emit buttonChanged(event.gbutton.button, down);
             if (!m_sendKeys)
                 break;
@@ -119,6 +120,7 @@ void Gamepad::poll() {
         }
         case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
             const int axis = event.gaxis.axis;
+            noteStyle(event.gaxis.which);
             if (!m_sendKeys)
                 break;
             if (axis != SDL_GAMEPAD_AXIS_LEFTX && axis != SDL_GAMEPAD_AXIS_LEFTY)
@@ -137,6 +139,19 @@ void Gamepad::poll() {
         default:
             break;
         }
+    }
+}
+
+void Gamepad::noteStyle(unsigned int joystick) {
+    switch (SDL_GetGamepadTypeForID(joystick)) {
+    case SDL_GAMEPAD_TYPE_PS3:
+    case SDL_GAMEPAD_TYPE_PS4:
+    case SDL_GAMEPAD_TYPE_PS5:
+        m_style = "playstation";
+        break;
+    default:
+        m_style = "xbox";
+        break;
     }
 }
 

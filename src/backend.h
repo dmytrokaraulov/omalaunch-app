@@ -27,6 +27,8 @@ class Backend : public QObject {
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     // Whether the last thing the person used was a controller, not the keyboard:
     // the hints on screen name its buttons then.
+    // "xbox" or "playstation": which symbols the controller hints draw.
+    Q_PROPERTY(QString padStyle READ padStyle NOTIFY padStyleChanged)
     Q_PROPERTY(bool usingController READ usingController WRITE setUsingController NOTIFY usingControllerChanged)
     // The shops installed on this machine, for the icons at the bottom: a list of
     // {id, name, glyph, icon}: a Nerd Font glyph when this machine has one, else a
@@ -89,6 +91,12 @@ public:
     // Gives freed memory back to the system, after the window was destroyed.
     Q_INVOKABLE void trimMemory();
     // `omalaunch --couch` was given: the first window opens in couch mode.
+    QString padStyle() const { return m_padStyle; }
+    void setPadStyle(const QString &style) {
+        if (style == m_padStyle) return;
+        m_padStyle = style;
+        emit padStyleChanged();
+    }
     bool usingController() const { return m_usingController; }
     void setUsingController(bool on) {
         if (on == m_usingController) return;
@@ -122,6 +130,7 @@ signals:
     void shopsChanged();
     void settingsChanged();
     void usingControllerChanged();
+    void padStyleChanged();
     // A game is on its way. When supervised the app has to stay alive to
     // clean up after it (Battle.net), so the window hides; otherwise the app
     // has nothing left to do and quits.
@@ -178,6 +187,7 @@ private:
     bool m_heroicEnabled = true;
     bool m_couchRequested = false;
     bool m_usingController = false;
+    QString m_padStyle = "xbox";
     bool m_fromController = false;
     bool m_gamepadHotkey = true;
     bool m_gamepadOverGames = false;

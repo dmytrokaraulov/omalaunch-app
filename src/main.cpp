@@ -239,7 +239,10 @@ int main(int argc, char *argv[]) {
     } keyLogger;
     Gamepad gamepad;
     gamepad.start();
-    QObject::connect(&gamepad, &Gamepad::used, &backend, [&backend] { backend.setUsingController(true); });
+    QObject::connect(&gamepad, &Gamepad::used, &backend, [&backend, &gamepad] {
+        backend.setPadStyle(gamepad.style());
+        backend.setUsingController(true);
+    });
     keyLogger.backend = &backend;
     keyLogger.gamepad = &gamepad;
     app.installEventFilter(&keyLogger);

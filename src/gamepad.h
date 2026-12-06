@@ -24,6 +24,9 @@ public:
     bool sending() const { return m_sending; }
     // Whether buttons become keys for the focused window (on by default).
     void setSendKeys(bool on) { m_sendKeys = on; }
+    // "xbox" or "playstation", by the controller that was used last; any other
+    // kind, and one SDL does not know, is drawn as an Xbox one.
+    QString style() const { return m_style; }
     // How many game controllers are connected.
     int count() const { return m_count; }
 
@@ -39,6 +42,7 @@ private:
     void poll();
     void send(const PadMap::Press &press, bool autoRepeat = false);
     void repeat();
+    void noteStyle(unsigned int joystick);
 
     QTimer m_poll;
     QTimer m_repeat;
@@ -47,4 +51,5 @@ private:
     bool m_sending = false;
     bool m_sendKeys = true;
     int m_count = 0;
+    QString m_style = "xbox";
 };

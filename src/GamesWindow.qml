@@ -626,13 +626,37 @@ ApplicationWindow {
                         }
                     }
 
-                    Label {
+                    // The hints: keys for a keyboard, pictures of the buttons for a controller.
+                    Item {
+                        id: hint
                         Layout.fillWidth: true
                         Layout.leftMargin: 4
-                        text: backend.status ? backend.status : (backend.usingController ? qsTr("A play · B close · Y help · Start settings") : qsTr("Type to search, Enter to play, Esc to close, F1 for help"))
-                        color: theme.subtle
-                        font.pixelSize: win.px(14)
-                        elide: Text.ElideRight
+                        implicitHeight: win.px(24)
+                        readonly property bool pad: backend.usingController && !backend.status
+                        Label {
+                            anchors.fill: parent
+                            verticalAlignment: Text.AlignVCenter
+                            visible: !hint.pad
+                            text: backend.status ? backend.status : qsTr("Type to search, Enter to play, Esc to close, F1 for help")
+                            color: theme.subtle
+                            font.pixelSize: win.px(14)
+                            elide: Text.ElideRight
+                        }
+                        PadHints {
+                            visible: hint.pad
+                            width: parent.width
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: win.px(20)
+                            textSize: win.px(14)
+                            items: [
+                                { button: "a", text: qsTr("play") },
+                                { button: "b", text: qsTr("close") },
+                                { button: "x", text: qsTr("search") },
+                                { button: "y", text: qsTr("help") },
+                                { button: "back", text: "" },
+                                { button: "start", text: win.couch ? qsTr("normal window") : qsTr("couch mode") }
+                            ]
+                        }
                     }
 
                     ToolButton {
@@ -716,14 +740,14 @@ ApplicationWindow {
                 Label { text: qsTr("Shortcuts"); font.bold: true; font.pixelSize: win.px(16) }
                 Repeater {
                     model: backend.usingController ? [
-                        [qsTr("D-pad, stick"), qsTr("Move between games")],
-                        [qsTr("A"), qsTr("Play the selected game")],
-                        [qsTr("B"), qsTr("Back, then quit")],
-                        [qsTr("LB, RB"), qsTr("Previous, next area: games, shops, settings, search")],
-                        [qsTr("X"), qsTr("Search, with the on-screen keyboard")],
-                        [qsTr("Y"), qsTr("Show or hide this help")],
-                        [qsTr("Start"), qsTr("Settings")],
-                        [qsTr("Back + Start"), qsTr("Couch mode on or off")]
+                        [["dpad", "stick"], qsTr("Move between games")],
+                        [["a"], qsTr("Play the selected game")],
+                        [["b"], qsTr("Back, then quit")],
+                        [["lb", "rb"], qsTr("Previous, next area: games, shops, settings, search")],
+                        [["x"], qsTr("Search, with the on-screen keyboard")],
+                        [["y"], qsTr("Show or hide this help")],
+                        [["start"], qsTr("Settings")],
+                        [["back", "start"], qsTr("Couch mode on or off")]
                     ] : [
                         [qsTr("Type"), qsTr("Search")],
                         [qsTr("Down, Tab"), qsTr("From search to the games")],
@@ -741,7 +765,22 @@ ApplicationWindow {
                     delegate: RowLayout {
                         required property var modelData
                         Layout.fillWidth: true
-                        Label { text: modelData[0]; Layout.preferredWidth: win.px(130); color: theme.accent }
+                        // A word for a key; for a controller, pictures of its buttons.
+                        Label {
+                            visible: typeof modelData[0] === "string"
+                            text: typeof modelData[0] === "string" ? modelData[0] : ""
+                            Layout.preferredWidth: win.px(130)
+                            color: theme.accent
+                        }
+                        Row {
+                            visible: typeof modelData[0] !== "string"
+                            Layout.preferredWidth: win.px(130)
+                            spacing: win.px(6)
+                            Repeater {
+                                model: typeof modelData[0] === "string" ? [] : modelData[0]
+                                delegate: PadButton { required property string modelData; name: modelData; style: backend.padStyle; size: win.px(22) }
+                            }
+                        }
                         Label { text: modelData[1]; Layout.fillWidth: true; elide: Text.ElideRight }
                     }
                 }

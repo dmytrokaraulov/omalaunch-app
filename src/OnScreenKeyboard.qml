@@ -132,14 +132,32 @@ FocusScope {
             }
         }
 
-        Label {
+        Item {
             width: parent.width
-            topPadding: kb.u(2)
-            text: backend.usingController ? qsTr("A type · X delete · Y space · Start or B done")
-                                          : qsTr("Arrows and Enter, or type · Backspace deletes · Esc closes")
-            color: theme.subtle
-            font.pixelSize: kb.u(12)
-            elide: Text.ElideRight
+            height: kb.u(24)
+            Label {
+                anchors.fill: parent
+                verticalAlignment: Text.AlignVCenter
+                visible: !backend.usingController
+                text: qsTr("Arrows and Enter, or type · Backspace deletes · Esc closes")
+                color: theme.subtle
+                font.pixelSize: kb.u(12)
+                elide: Text.ElideRight
+            }
+            PadHints {
+                visible: backend.usingController
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width
+                size: kb.u(20)
+                textSize: kb.u(12)
+                items: [
+                    { button: "a", text: qsTr("type") },
+                    { button: "x", text: qsTr("delete") },
+                    { button: "y", text: qsTr("space") },
+                    { button: "start", text: "" },
+                    { button: "b", text: qsTr("done") }
+                ]
+            }
         }
     }
 }

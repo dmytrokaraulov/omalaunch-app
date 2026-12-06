@@ -151,12 +151,30 @@ FocusScope {
         RowLayout {
             Layout.fillWidth: true
             Layout.topMargin: panel.u(8)
-            Label {
+            Item {
                 Layout.fillWidth: true
-                text: backend.status ? backend.status : (backend.usingController ? qsTr("A to choose, B to close") : qsTr("F5 checks again, Esc closes"))
-                color: theme.subtle
-                font.pixelSize: panel.u(12)
-                elide: Text.ElideRight
+                implicitHeight: panel.u(22)
+                readonly property bool pad: backend.usingController && !backend.status
+                Label {
+                    anchors.fill: parent
+                    verticalAlignment: Text.AlignVCenter
+                    visible: !parent.pad
+                    text: backend.status ? backend.status : qsTr("F5 checks again, Esc closes")
+                    color: theme.subtle
+                    font.pixelSize: panel.u(12)
+                    elide: Text.ElideRight
+                }
+                PadHints {
+                    visible: parent.pad
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    size: panel.u(18)
+                    textSize: panel.u(12)
+                    items: [
+                        { button: "a", text: qsTr("choose") },
+                        { button: "b", text: qsTr("close") }
+                    ]
+                }
             }
             PanelButton {
                 text: qsTr("Close")
