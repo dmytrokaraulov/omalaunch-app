@@ -30,6 +30,7 @@ FocusScope {
 
     // What is in games.toml now; refreshed after every change.
     property var values: backend.settings()
+    property string shortcutProblem: ""
     Connections {
         target: backend
         function onSettingsChanged() { win.values = backend.settings() }
@@ -255,8 +256,8 @@ FocusScope {
         SwitchRow {
             id: couchPadRow
             objectName: "couchPadRow"
-            KeyNavigation.tab: hotkeyRow
-            KeyNavigation.down: hotkeyRow
+            KeyNavigation.tab: shortcutRow
+            KeyNavigation.down: shortcutRow
             KeyNavigation.backtab: couchRow
             KeyNavigation.up: couchRow
             text: qsTr("Open in couch mode when opened with the controller")
@@ -271,6 +272,35 @@ FocusScope {
             wrapMode: Text.WordWrap
         }
 
+        // ---- Keyboard shortcut (only where Hyprland can be given one)
+        Label {
+            visible: shortcutRow.visible
+            text: qsTr("Keyboard")
+            color: theme.accent
+            Layout.topMargin: win.u(12)
+        }
+        SwitchRow {
+            id: shortcutRow
+            objectName: "shortcutRow"
+            readonly property bool offered: win.values.shortcutState === "added" || win.values.shortcutState === "absent"
+            visible: offered
+            KeyNavigation.tab: hotkeyRow
+            KeyNavigation.down: hotkeyRow
+            KeyNavigation.backtab: couchPadRow
+            KeyNavigation.up: couchPadRow
+            text: qsTr("Shortcut %1 opens Omalaunch").arg(win.values.shortcutLabel)
+            on: win.values.shortcutState === "added"
+            onChosen: (value) => { win.shortcutProblem = backend.setShortcut(value) }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: shortcutRow.visible && win.shortcutProblem !== ""
+            text: win.shortcutProblem
+            color: theme.accent
+            wrapMode: Text.WordWrap
+            font.pixelSize: win.u(12)
+        }
+
         // ---- Controller
         Label { text: qsTr("Controller"); color: theme.accent; Layout.topMargin: win.u(12) }
         SwitchRow {
@@ -278,8 +308,8 @@ FocusScope {
             objectName: "hotkeyRow"
             KeyNavigation.tab: guideRow
             KeyNavigation.down: guideRow
-            KeyNavigation.backtab: couchPadRow
-            KeyNavigation.up: couchPadRow
+            KeyNavigation.backtab: shortcutRow
+            KeyNavigation.up: shortcutRow
             text: qsTr("Holding Back for half a second opens Omalaunch")
             on: win.values.gamepadHotkey
             onChosen: (value) => backend.setSetting("gamepad.hotkey", value)

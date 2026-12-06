@@ -17,6 +17,7 @@ HEADERS += \
     ../src/game.h \
     ../src/gamepadmap.h \
     ../src/gamepadservice.h \
+    ../src/shortcut.h \
     ../src/gamepad.h \
     ../src/gamemodel.h \
     ../src/gamesconfig.h \
@@ -45,6 +46,7 @@ SOURCES += \
     ../src/gamemodel.cpp \
     ../src/gamepadmap.cpp \
     ../src/gamepadservice.cpp \
+    ../src/shortcut.cpp \
     ../src/gamepad.cpp \
     ../src/gamesconfig.cpp \
     ../src/heroic.cpp \
