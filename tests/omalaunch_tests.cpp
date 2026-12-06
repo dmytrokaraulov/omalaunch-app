@@ -388,6 +388,15 @@ private slots:
 
     void storesAreTheInstalledShops()
     {
+        // A Battle.net running on this machine is found through the process
+        // list, whatever home the test gives the backend.
+        QProcess check;
+        check.setStandardOutputFile(QProcess::nullDevice());
+        check.start("pgrep", {"-f", "Battle\\.net\\.exe"});
+        check.waitForFinished(2000);
+        if (check.exitCode() == 0)
+            QSKIP("Battle.net is running on this machine");
+
         QTemporaryDir home;
         const QString exe = home.path() + "/Battle.net.exe";
         write(exe, "x");

@@ -10,6 +10,12 @@ FocusScope {
     id: win
 
     signal closeRequested()
+
+    // Drawn at the size it is meant to be, not scaled up afterwards: a scaled
+    // picture goes soft and jagged on the software renderer.
+    property real zoom: 1
+    function u(size) { return Math.round(size * zoom) }
+
     // Asks the games window to show the setup panel.
     signal setupRequested()
 
@@ -49,7 +55,7 @@ FocusScope {
         property string text
         signal chosen(bool value)
         Layout.fillWidth: true
-        implicitHeight: 40
+        implicitHeight: win.u(40)
         activeFocusOnTab: true
         Keys.onSpacePressed: chosen(!on)
         Keys.onReturnPressed: chosen(!on)
@@ -64,17 +70,17 @@ FocusScope {
             border.color: theme.accent
         }
         RowLayout {
-            anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
-            spacing: 12
+            anchors { fill: parent; leftMargin: win.u(12); rightMargin: win.u(12) }
+            spacing: win.u(12)
             Rectangle {
-                implicitWidth: 38
-                implicitHeight: 20
+                implicitWidth: win.u(38)
+                implicitHeight: win.u(20)
                 radius: height / 2
                 color: row.on ? theme.accent : Qt.alpha(theme.foreground, 0.25)
                 Rectangle {
-                    width: 14; height: 14; radius: 7
+                    width: win.u(14); height: width; radius: width / 2
                     anchors.verticalCenter: parent.verticalCenter
-                    x: row.on ? parent.width - width - 3 : 3
+                    x: row.on ? parent.width - width - win.u(3) : win.u(3)
                     color: row.on ? theme.background : theme.foreground
                 }
             }
@@ -88,12 +94,15 @@ FocusScope {
     }
 
     // The content scrolls when the window is too short for it, following the focus.
+    Control {
+        anchors.fill: parent
+        font.pixelSize: win.u(14)
     Flickable {
         id: flick
         anchors.fill: parent
         clip: true
         contentWidth: width
-        contentHeight: content.implicitHeight + 48
+        contentHeight: content.implicitHeight + win.u(48)
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
 
@@ -101,8 +110,8 @@ FocusScope {
             const item = win.Window.window ? win.Window.window.activeFocusItem : null
             if (!item || !win.visible || !win.activeFocus) return
             const p = item.mapToItem(content, 0, 0)
-            const top = content.y + p.y - 12
-            const bottom = top + item.height + 24
+            const top = content.y + p.y - win.u(12)
+            const bottom = top + item.height + win.u(24)
             if (top < contentY) contentY = Math.max(0, top)
             else if (bottom > contentY + height) contentY = bottom - height
         }
@@ -114,14 +123,14 @@ FocusScope {
     ColumnLayout {
         id: content
         x: Math.round((flick.width - width) / 2)
-        y: 24
-        width: Math.min(flick.width - 48, 600)
-        spacing: 10
+        y: win.u(24)
+        width: Math.min(flick.width - win.u(48), win.u(600))
+        spacing: win.u(10)
 
-        Label { text: qsTr("Settings"); font.pixelSize: 18; font.bold: true }
+        Label { text: qsTr("Settings"); font.pixelSize: win.u(18); font.bold: true }
 
         // ---- Battle.net
-        Label { text: qsTr("Battle.net"); color: theme.accent; Layout.topMargin: 8 }
+        Label { text: qsTr("Battle.net"); color: theme.accent; Layout.topMargin: win.u(8) }
 
         // Battle.net is found by itself; this only says where.
         Label {
@@ -130,17 +139,17 @@ FocusScope {
             text: win.values.battlenetPrefix ? qsTr("Found in %1").arg(win.values.battlenetPrefix)
                                              : qsTr("No installed Battle.net found")
             color: theme.subtle
-            font.pixelSize: 12
+            font.pixelSize: win.u(12)
         }
 
-        Label { text: qsTr("Keep Battle.net running after a game closes"); color: theme.subtle; Layout.topMargin: 4 }
+        Label { text: qsTr("Keep Battle.net running after a game closes"); color: theme.subtle; Layout.topMargin: win.u(4) }
         // A row of choices, not a drop-down: nothing pops up, Left and Right pick,
         // and the choice is saved at once. It is one stop for Tab.
         FocusScope {
             id: keepRow
             objectName: "keepRow"
             Layout.fillWidth: true
-            implicitHeight: 40
+            implicitHeight: win.u(40)
             activeFocusOnTab: true
             KeyNavigation.tab: coversRow
             KeyNavigation.down: coversRow
@@ -163,15 +172,15 @@ FocusScope {
             }
             Row {
                 anchors.fill: parent
-                anchors.margins: 4
-                spacing: 4
+                anchors.margins: win.u(4)
+                spacing: win.u(4)
                 Repeater {
                     model: win.keepChoices
                     delegate: Rectangle {
                         id: choice
                         required property int modelData
                         required property int index
-                        width: (parent.width - 4 * (win.keepChoices.length - 1)) / win.keepChoices.length
+                        width: (parent.width - win.u(4) * (win.keepChoices.length - 1)) / win.keepChoices.length
                         height: parent.height
                         radius: theme.radius
                         readonly property bool chosen: modelData === win.values.keepMinutes
@@ -193,12 +202,12 @@ FocusScope {
             Layout.fillWidth: true
             text: qsTr("Starting Battle.net takes 6 to 10 seconds. Kept running it uses memory, but the next game starts at once.")
             color: theme.subtle
-            font.pixelSize: 12
+            font.pixelSize: win.u(12)
             wrapMode: Text.WordWrap
         }
 
         // ---- Covers
-        Label { text: qsTr("Cover art"); color: theme.accent; Layout.topMargin: 12 }
+        Label { text: qsTr("Cover art"); color: theme.accent; Layout.topMargin: win.u(12) }
         SwitchRow {
             id: coversRow
             objectName: "coversRow"
@@ -212,7 +221,7 @@ FocusScope {
         }
 
         // ---- Heroic
-        Label { text: qsTr("Heroic (Epic and GOG)"); color: theme.accent; Layout.topMargin: 12 }
+        Label { text: qsTr("Heroic (Epic and GOG)"); color: theme.accent; Layout.topMargin: win.u(12) }
         SwitchRow {
             id: heroicRow
             objectName: "heroicRow"
@@ -228,11 +237,11 @@ FocusScope {
             visible: !win.values.heroicFound
             text: qsTr("Heroic was not found on this computer")
             color: theme.subtle
-            font.pixelSize: 12
+            font.pixelSize: win.u(12)
         }
 
         // ---- Couch mode
-        Label { text: qsTr("Couch mode"); color: theme.accent; Layout.topMargin: 12 }
+        Label { text: qsTr("Couch mode"); color: theme.accent; Layout.topMargin: win.u(12) }
         SwitchRow {
             id: couchRow
             objectName: "couchRow"
@@ -259,17 +268,17 @@ FocusScope {
             Layout.fillWidth: true
             text: qsTr("F11 switches couch mode on or off at any time. `omalaunch --couch` opens it from a menu entry or key binding.")
             color: theme.subtle
-            font.pixelSize: 12
+            font.pixelSize: win.u(12)
             wrapMode: Text.WordWrap
         }
 
         // ---- Footer
         Label {
             Layout.fillWidth: true
-            Layout.topMargin: 12
+            Layout.topMargin: win.u(12)
             text: qsTr("Saved in %1").arg(win.values.configPath)
             color: theme.subtle
-            font.pixelSize: 12
+            font.pixelSize: win.u(12)
             elide: Text.ElideMiddle
         }
         RowLayout {
@@ -278,14 +287,14 @@ FocusScope {
                 Layout.fillWidth: true
                 text: qsTr("Tab or Up and Down to move, Esc to close")
                 color: theme.subtle
-                font.pixelSize: 12
+                font.pixelSize: win.u(12)
                 elide: Text.ElideRight
             }
             FocusScope {
                 id: setupButton
                 objectName: "setupButton"
-                implicitWidth: 140
-                implicitHeight: 36
+                implicitWidth: win.u(140)
+                implicitHeight: win.u(36)
                 activeFocusOnTab: true
                 KeyNavigation.tab: closeButton
                 KeyNavigation.down: closeButton
@@ -307,8 +316,8 @@ FocusScope {
             FocusScope {
                 id: closeButton
                 objectName: "closeButton"
-                implicitWidth: 96
-                implicitHeight: 36
+                implicitWidth: win.u(96)
+                implicitHeight: win.u(36)
                 activeFocusOnTab: true
                 KeyNavigation.tab: keepRow
                 KeyNavigation.down: keepRow
@@ -328,6 +337,7 @@ FocusScope {
                 TapHandler { onTapped: win.closeRequested() }
             }
         }
+    }
     }
     }
 }

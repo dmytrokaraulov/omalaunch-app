@@ -165,6 +165,29 @@ ApplicationWindow {
         border.color: theme.accent
     }
 
+    // A glyph from the icon font, centered by the ink it draws and not by the
+    // advance width of its character, which is off-center for many icons.
+    component Glyph: Item {
+        id: glyph
+        property string text
+        property string family
+        property real size: 18
+        anchors.fill: parent
+        TextMetrics {
+            id: metrics
+            text: glyph.text
+            font.family: glyph.family
+            font.pixelSize: glyph.size
+        }
+        Text {
+            x: Math.round((glyph.width - metrics.tightBoundingRect.width) / 2 - (metrics.tightBoundingRect.x - metrics.boundingRect.x))
+            y: Math.round((glyph.height - metrics.tightBoundingRect.height) / 2 - (metrics.tightBoundingRect.y - metrics.boundingRect.y))
+            text: glyph.text
+            font: metrics.font
+            color: theme.foreground
+        }
+    }
+
     // The settings are a panel over this window, like the setup panel.
     property bool settingsVisible: false
     function openSettings() {
@@ -545,16 +568,15 @@ ApplicationWindow {
                             implicitWidth: win.px(34)
                             implicitHeight: win.px(34)
                             padding: 0
-                            // The glyph's left edge lines up with the cards' edge, not the
-                            // edge of the button around it.
-                            Layout.leftMargin: index === 0 ? -win.px(8) : 0
+                            // The first box lines up with the cards' left edge.
                             // In order of preference: a brand glyph from the Nerd Font, which
                             // takes the theme's text color like Omarchy's own icons; the
                             // icon theme's picture; the shop's first letter.
                             readonly property bool hasGlyph: modelData.glyph !== ""
-                            text: hasGlyph ? modelData.glyph : modelData.name.charAt(0)
-                            font.family: hasGlyph ? backend.glyphFont : win.font.family
-                            font.pixelSize: win.px(hasGlyph ? 18 : 14)
+                            // A glyph is drawn by the Glyph below, centered in the box.
+                            text: hasGlyph ? "" : modelData.name.charAt(0)
+                            font.pixelSize: win.px(14)
+                            Accessible.name: modelData.name
                             icon.name: hasGlyph ? "" : modelData.icon
                             icon.width: win.px(22)
                             icon.height: win.px(22)
@@ -565,6 +587,7 @@ ApplicationWindow {
                             ToolTip.delay: 400
                             ToolTip.text: qsTr("Open %1").arg(modelData.name)
                             onClicked: backend.openStore(modelData.id)
+                            Glyph { visible: storeButton.hasGlyph; text: modelData.glyph; family: backend.glyphFont; size: win.px(18) }
                             FocusMark { active: bar.activeFocus && bar.current === storeButton.index }
                         }
                     }
@@ -584,16 +607,19 @@ ApplicationWindow {
                         implicitWidth: win.px(34)
                         implicitHeight: win.px(34)
                         padding: 0
-                        // The glyph's right edge lines up with the last card's edge.
-                        Layout.rightMargin: -win.px(8)
+                        // The box lines up with the last card's right edge.
                         // Omarchy's own settings icon, the one its menu uses for Setup.
-                        text: backend.glyphFont ? "\uE615" : "\u2699"
-                        font.family: backend.glyphFont ? backend.glyphFont : win.font.family
-                        font.pixelSize: win.px(18)
+                        text: ""
+                        Accessible.name: qsTr("Settings")
                         ToolTip.visible: hovered
                         ToolTip.delay: 400
                         ToolTip.text: qsTr("Settings (Ctrl+,)")
                         onClicked: win.openSettings()
+                        Glyph {
+                            text: backend.glyphFont ? "\uE615" : "\u2699"
+                            family: backend.glyphFont ? backend.glyphFont : win.font.family
+                            size: win.px(18)
+                        }
                         FocusMark { active: bar.activeFocus && bar.current === backend.stores.length }
                     }
                 }
@@ -603,10 +629,8 @@ ApplicationWindow {
 
     SetupPanel {
         id: setup
-        width: parent.width / win.zoom
-        height: parent.height / win.zoom
-        scale: win.zoom
-        transformOrigin: Item.TopLeft
+        anchors.fill: parent
+        zoom: win.zoom
         visible: win.setupVisible
         onCloseRequested: win.closeSetup()
         onSettingsRequested: win.openSettings()
@@ -614,29 +638,25 @@ ApplicationWindow {
 
     SettingsPanel {
         id: settings
-        width: parent.width / win.zoom
-        height: parent.height / win.zoom
-        scale: win.zoom
-        transformOrigin: Item.TopLeft
+        anchors.fill: parent
+        zoom: win.zoom
         visible: win.settingsVisible
         onCloseRequested: win.closeSettings()
         onSetupRequested: { win.settingsVisible = false; Qt.callLater(win.openSetup) }
     }
 
-    Rectangle {
-        width: parent.width / win.zoom
-        height: parent.height / win.zoom
-        scale: win.zoom
-        transformOrigin: Item.TopLeft
+    Control {
+        anchors.fill: parent
+        font.pixelSize: win.px(14)
         visible: win.helpVisible
-        color: Qt.alpha(theme.background, 0.85)
+        background: Rectangle { color: Qt.alpha(theme.background, 0.85) }
 
         MouseArea { anchors.fill: parent; onClicked: win.helpVisible = false }
 
         Rectangle {
             anchors.centerIn: parent
-            width: Math.min(parent.width - 32, 540)
-            height: help.implicitHeight + 40
+            width: Math.min(parent.width - win.px(32), win.px(540))
+            height: help.implicitHeight + win.px(40)
             radius: theme.radius
             color: theme.surface
             border.color: theme.accent
@@ -644,10 +664,10 @@ ApplicationWindow {
 
             ColumnLayout {
                 id: help
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 20 }
-                spacing: 8
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: win.px(20) }
+                spacing: win.px(8)
 
-                Label { text: qsTr("Shortcuts"); font.bold: true; font.pixelSize: 16 }
+                Label { text: qsTr("Shortcuts"); font.bold: true; font.pixelSize: win.px(16) }
                 Repeater {
                     model: [
                         [qsTr("Type"), qsTr("Search")],
@@ -666,7 +686,7 @@ ApplicationWindow {
                     delegate: RowLayout {
                         required property var modelData
                         Layout.fillWidth: true
-                        Label { text: modelData[0]; Layout.preferredWidth: 130; color: theme.accent }
+                        Label { text: modelData[0]; Layout.preferredWidth: win.px(130); color: theme.accent }
                         Label { text: modelData[1]; Layout.fillWidth: true; elide: Text.ElideRight }
                     }
                 }
