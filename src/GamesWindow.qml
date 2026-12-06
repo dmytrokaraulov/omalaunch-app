@@ -323,9 +323,9 @@ ApplicationWindow {
                         // Down or Tab goes to the games, Up or Shift+Tab to the bottom bar;
                         // the games' first row and the bar's Down come here. Left and
                         // Right have nothing to move in a search line, so they do nothing.
-                        Keys.onDownPressed: win.goToGames()
+                        Keys.onDownPressed: (event) => { if (!event.isAutoRepeat) win.goToGames() }
                         Keys.onTabPressed: (event) => { if (event.modifiers & Qt.ShiftModifier) win.goToSettings(); else win.goToGames() }
-                        Keys.onUpPressed: win.goToBar()
+                        Keys.onUpPressed: (event) => { if (!event.isAutoRepeat) win.goToBar() }
                         Keys.onBacktabPressed: win.goToSettings()
                         Keys.onReturnPressed: backend.launch(grid.currentIndex)
                     }
@@ -395,9 +395,9 @@ ApplicationWindow {
                 Keys.onLeftPressed: move(-1)
                 Keys.onRightPressed: move(1)
                 // Up from the first row goes to the search box.
-                Keys.onUpPressed: { if (currentIndex < columns) win.goToSearch(); else move(-columns) }
+                Keys.onUpPressed: (event) => { if (currentIndex < columns) { if (!event.isAutoRepeat) win.goToSearch() } else move(-columns) }
                 // Down from the last row, where no card is below, goes to the bar.
-                Keys.onDownPressed: { if (count === 0 || currentIndex + columns >= count) win.goToBar(); else move(columns) }
+                Keys.onDownPressed: (event) => { if (count === 0 || currentIndex + columns >= count) { if (!event.isAutoRepeat) win.goToBar() } else move(columns) }
                 // Shift+Tab arrives as Backtab on most keyboards, as Tab with Shift on others.
                 Keys.onTabPressed: (event) => { if (event.modifiers & Qt.ShiftModifier) win.goToSearch(); else win.goToShops() }
                 Keys.onBacktabPressed: win.goToSearch()
@@ -540,8 +540,8 @@ ApplicationWindow {
                 Keys.onReturnPressed: activate()
                 Keys.onEnterPressed: activate()
                 Keys.onSpacePressed: activate()
-                Keys.onUpPressed: win.goToLastRow()
-                Keys.onDownPressed: win.goToSearch()
+                Keys.onUpPressed: (event) => { if (!event.isAutoRepeat) win.goToLastRow() }
+                Keys.onDownPressed: (event) => { if (!event.isAutoRepeat) win.goToSearch() }
                 // Tab: shops, then settings, then search. Shift+Tab: back the same way.
                 function forward() { if (current < shops) win.goToSettings(); else win.goToSearch() }
                 function backward() {
@@ -595,7 +595,7 @@ ApplicationWindow {
                     Label {
                         Layout.fillWidth: true
                         Layout.leftMargin: 4
-                        text: backend.status ? backend.status : qsTr("Type to search, Enter to play, Esc to close, F1 for help")
+                        text: backend.status ? backend.status : (backend.usingController ? qsTr("A play · B close · Y help · Start settings") : qsTr("Type to search, Enter to play, Esc to close, F1 for help"))
                         color: theme.subtle
                         font.pixelSize: win.px(14)
                         elide: Text.ElideRight
@@ -669,7 +669,15 @@ ApplicationWindow {
 
                 Label { text: qsTr("Shortcuts"); font.bold: true; font.pixelSize: win.px(16) }
                 Repeater {
-                    model: [
+                    model: backend.usingController ? [
+                        [qsTr("D-pad, stick"), qsTr("Move between games")],
+                        [qsTr("A"), qsTr("Play the selected game")],
+                        [qsTr("B"), qsTr("Back, then quit")],
+                        [qsTr("LB, RB"), qsTr("Previous, next area: games, shops, settings, search")],
+                        [qsTr("Y"), qsTr("Show or hide this help")],
+                        [qsTr("Start"), qsTr("Settings")],
+                        [qsTr("Back + Start"), qsTr("Couch mode on or off")]
+                    ] : [
                         [qsTr("Type"), qsTr("Search")],
                         [qsTr("Down, Tab"), qsTr("From search to the games")],
                         [qsTr("Up"), qsTr("From the first row to search")],

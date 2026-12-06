@@ -36,8 +36,9 @@ FocusScope {
     }
     function step(by) { current = (current + by + count) % count }
 
-    Keys.onUpPressed: step(-1)
-    Keys.onDownPressed: step(1)
+    // Up and Down stop at the ends, so a held stick does not spin round; Tab goes round.
+    Keys.onUpPressed: current = Math.max(0, current - 1)
+    Keys.onDownPressed: current = Math.min(count - 1, current + 1)
     Keys.onTabPressed: (event) => step(event.modifiers & Qt.ShiftModifier ? -1 : 1)
     Keys.onBacktabPressed: step(-1)
     Keys.onReturnPressed: activate(current)
@@ -152,7 +153,7 @@ FocusScope {
             Layout.topMargin: panel.u(8)
             Label {
                 Layout.fillWidth: true
-                text: backend.status ? backend.status : qsTr("F5 checks again, Esc closes")
+                text: backend.status ? backend.status : (backend.usingController ? qsTr("A to choose, B to close") : qsTr("F5 checks again, Esc closes"))
                 color: theme.subtle
                 font.pixelSize: panel.u(12)
                 elide: Text.ElideRight

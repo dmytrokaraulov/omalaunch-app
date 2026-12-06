@@ -25,6 +25,7 @@
 #include <unistd.h>
 
 #include "backend.h"
+#include "gamepad.h"
 #include "hyprland.h"
 #include "logging.h"
 #include "theme.h"
@@ -194,10 +195,15 @@ int main(int argc, char *argv[]) {
     // Navigation keys go to the log with the item that held the focus, so a
     // report like "the arrows stopped working" can be read back.
     struct KeyLogger : QObject {
+        Backend *backend = nullptr;
+        Gamepad *gamepad = nullptr;
         bool eventFilter(QObject *watched, QEvent *event) override {
             if (event->type() != QEvent::KeyPress)
                 return false;
             auto *key = static_cast<QKeyEvent *>(event);
+            // A real key, not one made from a controller button: the hints name keys.
+            if (backend && gamepad && !gamepad->sending() && qobject_cast<QQuickWindow *>(watched))
+                backend->setUsingController(false);
             switch (key->key()) {
             case Qt::Key_Up: case Qt::Key_Down: case Qt::Key_Left: case Qt::Key_Right:
             case Qt::Key_Tab: case Qt::Key_Backtab: case Qt::Key_Return: case Qt::Key_Escape: {
@@ -218,6 +224,11 @@ int main(int argc, char *argv[]) {
             return false;
         }
     } keyLogger;
+    Gamepad gamepad;
+    gamepad.start();
+    QObject::connect(&gamepad, &Gamepad::used, &backend, [&backend] { backend.setUsingController(true); });
+    keyLogger.backend = &backend;
+    keyLogger.gamepad = &gamepad;
     app.installEventFilter(&keyLogger);
 
     QQmlApplicationEngine engine;

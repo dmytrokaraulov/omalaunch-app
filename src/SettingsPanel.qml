@@ -154,7 +154,6 @@ FocusScope {
             KeyNavigation.tab: coversRow
             KeyNavigation.down: coversRow
             KeyNavigation.backtab: closeButton
-            KeyNavigation.up: closeButton
             readonly property int index: Math.max(0, win.keepChoices.indexOf(win.values.keepMinutes))
             function pick(i) {
                 const n = Math.max(0, Math.min(win.keepChoices.length - 1, i))
@@ -285,7 +284,7 @@ FocusScope {
             Layout.fillWidth: true
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Tab or Up and Down to move, Esc to close")
+                text: backend.usingController ? qsTr("D-pad to move, A to choose, B to close") : qsTr("Tab or Up and Down to move, Esc to close")
                 color: theme.subtle
                 font.pixelSize: win.u(12)
                 elide: Text.ElideRight
@@ -298,6 +297,7 @@ FocusScope {
                 activeFocusOnTab: true
                 KeyNavigation.tab: closeButton
                 KeyNavigation.down: closeButton
+                KeyNavigation.right: closeButton
                 KeyNavigation.backtab: couchPadRow
                 KeyNavigation.up: couchPadRow
                 Keys.onReturnPressed: win.setupRequested()
@@ -320,7 +320,7 @@ FocusScope {
                 implicitHeight: win.u(36)
                 activeFocusOnTab: true
                 KeyNavigation.tab: keepRow
-                KeyNavigation.down: keepRow
+                KeyNavigation.left: setupButton
                 KeyNavigation.backtab: setupButton
                 KeyNavigation.up: setupButton
                 Keys.onReturnPressed: win.closeRequested()

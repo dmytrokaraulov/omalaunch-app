@@ -15,6 +15,7 @@
 #include "gamemodel.h"
 #include "battlenet.h"
 #include "gamesconfig.h"
+#include "gamepadmap.h"
 #include "heroic.h"
 #include "launchwatch.h"
 #include "notifier.h"
@@ -291,6 +292,58 @@ private slots:
         QVERIFY(backend.couchAtStart());
         QVERIFY(!backend.couchForController());
         QVERIFY(backend.settings().value("couchDefault").toBool());
+    }
+
+    void controllerButtonsStandForTheKeysTheWindowKnows()
+    {
+        using namespace PadMap;
+        Mapper pad;
+        QCOMPARE(pad.button(Button::A, true).value(0).key, int(Qt::Key_Return));
+        QVERIFY(pad.button(Button::A, false).isEmpty());
+        QCOMPARE(pad.button(Button::B, true).value(0).key, int(Qt::Key_Escape));
+        QCOMPARE(pad.button(Button::Y, true).value(0).key, int(Qt::Key_F1));
+        QCOMPARE(pad.button(Button::RightShoulder, true).value(0).key, int(Qt::Key_Tab));
+        const auto back = pad.button(Button::LeftShoulder, true).value(0);
+        QCOMPARE(back.key, int(Qt::Key_Backtab));
+        QVERIFY(back.modifiers & Qt::ShiftModifier);
+        const auto settings = pad.button(Button::Start, true).value(0);
+        QCOMPARE(settings.key, int(Qt::Key_Comma));
+        QVERIFY(settings.modifiers & Qt::ControlModifier);
+        // Back held with Start is couch mode, and Start alone is the settings again after.
+        pad.button(Button::Back, true);
+        QCOMPARE(pad.button(Button::Start, true).value(0).key, int(Qt::Key_F11));
+        pad.button(Button::Back, false);
+        QCOMPARE(pad.button(Button::Start, true).value(0).key, int(Qt::Key_Comma));
+    }
+
+    void controllerDirectionsRepeatWhileHeldAndFallBack()
+    {
+        using namespace PadMap;
+        Mapper pad;
+        QCOMPARE(pad.held().key, 0);
+        const auto down = pad.button(Button::Down, true);
+        QVERIFY(down.value(0).repeats);
+        QCOMPARE(pad.held().key, int(Qt::Key_Down));
+        // A second direction takes over, and the first comes back when it is let go.
+        pad.button(Button::Right, true);
+        QCOMPARE(pad.held().key, int(Qt::Key_Right));
+        pad.button(Button::Right, false);
+        QCOMPARE(pad.held().key, int(Qt::Key_Down));
+        pad.button(Button::Down, false);
+        QCOMPARE(pad.held().key, 0);
+    }
+
+    void controllerStickNeedsAFirmPushAndLetsGoPastALittle()
+    {
+        using namespace PadMap;
+        Mapper pad;
+        QVERIFY(pad.axis(true, 9000).isEmpty());       // a light touch is nothing
+        QCOMPARE(pad.axis(true, 20000).value(0).key, int(Qt::Key_Down));
+        QVERIFY(pad.axis(true, 12000).isEmpty());      // still held, no second press
+        QCOMPARE(pad.held().key, int(Qt::Key_Down));
+        QVERIFY(pad.axis(true, 3000).isEmpty());       // let go
+        QCOMPARE(pad.held().key, 0);
+        QCOMPARE(pad.axis(false, -30000).value(0).key, int(Qt::Key_Left));
     }
 
     void configSaysWhenToOpenInCouchMode()

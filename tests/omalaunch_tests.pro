@@ -13,6 +13,7 @@ HEADERS += \
     ../src/configeditor.h \
     ../src/coverfetcher.h \
     ../src/game.h \
+    ../src/gamepadmap.h \
     ../src/gamemodel.h \
     ../src/gamesconfig.h \
     ../src/heroic.h \
@@ -38,6 +39,7 @@ SOURCES += \
     ../src/configeditor.cpp \
     ../src/coverfetcher.cpp \
     ../src/gamemodel.cpp \
+    ../src/gamepadmap.cpp \
     ../src/gamesconfig.cpp \
     ../src/heroic.cpp \
     ../src/launchwatch.cpp \

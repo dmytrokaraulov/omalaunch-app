@@ -1,4 +1,6 @@
-QT += core gui network qml quick quickcontrols2 dbus
+QT += core gui gui-private network qml quick quickcontrols2 dbus
+CONFIG += link_pkgconfig
+PKGCONFIG += sdl3
 
 CONFIG += c++17 release
 TARGET = omalaunch
@@ -12,6 +14,8 @@ HEADERS += \
     src/configeditor.h \
     src/coverfetcher.h \
     src/game.h \
+    src/gamepad.h \
+    src/gamepadmap.h \
     src/gamemodel.h \
     src/gamesconfig.h \
     src/heroic.h \
@@ -37,6 +41,8 @@ SOURCES += \
     src/configeditor.cpp \
     src/coverfetcher.cpp \
     src/gamemodel.cpp \
+    src/gamepad.cpp \
+    src/gamepadmap.cpp \
     src/gamesconfig.cpp \
     src/heroic.cpp \
     src/launchwatch.cpp \
