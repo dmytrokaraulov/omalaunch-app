@@ -24,8 +24,6 @@ ApplicationWindow {
     property bool couch: false
     readonly property real zoom: couch ? Math.max(1.4, Screen.height / 720) : 1
     function px(size) { return Math.round(size * zoom) }
-    // Labels and controls inherit this; outside couch mode the style's own size stays.
-    Binding { target: win; property: "font.pixelSize"; value: win.px(14); when: win.couch }
     function applyCouch() {
         if (couch) {
             showFullScreen()
@@ -76,6 +74,7 @@ ApplicationWindow {
         backend.note("window " + (active ? "focused" : "lost focus"))
         if (!active) return
         // Coming back from an installer or a shop: look again.
+        if (settingsVisible) return
         if (setupVisible) { backend.reload(); setup.forceActiveFocus() }
         else ensureFocus()
     }
@@ -155,8 +154,6 @@ ApplicationWindow {
         grid.forceActiveFocus()
     }
 
-    // The settings window is made when asked for and destroyed when closed. It
-    // belongs to this window, so it goes away with it.
     // What a bar button looks like when it has the keys: the stronger fill and thin
     // accent border the search line gets, so focus reads the same everywhere.
     component FocusMark: Rectangle {
@@ -168,27 +165,20 @@ ApplicationWindow {
         border.color: theme.accent
     }
 
-    property var settingsWindow: null
-    Component { id: settingsComponent; SettingsWindow {} }
+    // The settings are a panel over this window, like the setup panel.
+    property bool settingsVisible: false
     function openSettings() {
-        if (settingsWindow) {
-            settingsWindow.raise()
-            settingsWindow.requestActivate()
-            return
-        }
+        if (settingsVisible) return
         backend.note("settings opened")
-        settingsWindow = settingsComponent.createObject(win, { "transientParent": win })
-        settingsWindow.setupRequested.connect(function() {
-            win.settingsWindow.close()
-            Qt.callLater(win.openSetup)
-        })
-        settingsWindow.visibleChanged.connect(function() {
-            if (win.settingsWindow && !win.settingsWindow.visible) {
-                backend.note("settings closed")
-                win.settingsWindow.destroy()
-                win.settingsWindow = null
-            }
-        })
+        helpVisible = false
+        settingsVisible = true
+        settings.open()
+    }
+    function closeSettings() {
+        settingsVisible = false
+        backend.note("settings closed")
+        if (setupVisible) setup.forceActiveFocus()
+        else grid.forceActiveFocus()
     }
 
     function bringBack() {
@@ -198,20 +188,18 @@ ApplicationWindow {
 
     // Typing never needs a shortcut key: any letter goes to the search box.
     Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; onActivated: { win.quitting = true; Qt.quit() } }
-    // Qt counts the settings window as part of this one for shortcuts, so while it
-    // is open these two step aside and its own Escape closes only it.
-    Shortcut { sequence: "F1"; context: Qt.WindowShortcut; enabled: !win.settingsWindow && !win.setupVisible; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "F1"; context: Qt.WindowShortcut; enabled: !win.settingsVisible && !win.setupVisible; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut { sequence: "Ctrl+,"; context: Qt.WindowShortcut; onActivated: win.openSettings() }
-    Shortcut { sequence: "F11"; context: Qt.WindowShortcut; enabled: !win.settingsWindow; onActivated: win.couch = !win.couch }
+    Shortcut { sequence: "F11"; context: Qt.WindowShortcut; onActivated: win.couch = !win.couch }
     Shortcut { sequence: "F5"; context: Qt.ApplicationShortcut; onActivated: backend.reload() }
     // Escape peels one layer off at a time, like Omarchy's own launcher: the help,
     // then the search text, then the app.
     Shortcut {
         sequence: "Escape"
         context: Qt.WindowShortcut
-        enabled: !win.settingsWindow
         onActivated: {
             if (win.helpVisible) win.helpVisible = false
+            else if (win.settingsVisible) win.closeSettings()
             else if (win.setupVisible) win.closeSetup()
             else if (search.text.length > 0) search.text = ""
             else win.leave()
@@ -322,6 +310,7 @@ ApplicationWindow {
 
                 Label {
                     text: qsTr("%n games", "", backend.count)
+                    font.pixelSize: win.px(14)
                     color: theme.subtle
                 }
             }
@@ -494,6 +483,7 @@ ApplicationWindow {
                     anchors.centerIn: parent
                     visible: grid.count === 0
                     color: theme.subtle
+                    font.pixelSize: win.px(14)
                     text: backend.filter ? qsTr("No games match")
                                          : qsTr("No installed games found. Set up shops in the settings (Ctrl+,).")
                 }
@@ -584,6 +574,7 @@ ApplicationWindow {
                         Layout.leftMargin: 4
                         text: backend.status ? backend.status : qsTr("Type to search, Enter to play, Esc to close, F1 for help")
                         color: theme.subtle
+                        font.pixelSize: win.px(14)
                         elide: Text.ElideRight
                     }
 
@@ -619,6 +610,17 @@ ApplicationWindow {
         visible: win.setupVisible
         onCloseRequested: win.closeSetup()
         onSettingsRequested: win.openSettings()
+    }
+
+    SettingsPanel {
+        id: settings
+        width: parent.width / win.zoom
+        height: parent.height / win.zoom
+        scale: win.zoom
+        transformOrigin: Item.TopLeft
+        visible: win.settingsVisible
+        onCloseRequested: win.closeSettings()
+        onSetupRequested: { win.settingsVisible = false; Qt.callLater(win.openSetup) }
     }
 
     Rectangle {

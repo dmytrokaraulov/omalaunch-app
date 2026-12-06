@@ -276,6 +276,32 @@ private slots:
         QVERIFY(parseGamesConfig("[covers]\nonline = true\n", "/h").onlineCovers);
     }
 
+    void couchSettingsAreSavedAndAsked()
+    {
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        Backend backend(home.path());
+        QVERIFY(!backend.couchAtStart());
+        QVERIFY(backend.couchForController());
+        backend.setCouchRequested(true);
+        QVERIFY(backend.couchAtStart());
+        backend.setCouchRequested(false);
+        QVERIFY(backend.setSetting("couch.default", true));
+        QVERIFY(backend.setSetting("couch.controller", false));
+        QVERIFY(backend.couchAtStart());
+        QVERIFY(!backend.couchForController());
+        QVERIFY(backend.settings().value("couchDefault").toBool());
+    }
+
+    void configSaysWhenToOpenInCouchMode()
+    {
+        QVERIFY(!parseGamesConfig("", "/h").couchDefault);
+        QVERIFY(parseGamesConfig("", "/h").couchController);
+        const auto set = parseGamesConfig("[couch]\ndefault = true\ncontroller = false\n", "/h");
+        QVERIFY(set.couchDefault);
+        QVERIFY(!set.couchController);
+    }
+
     void configCanKeepBattleNetRunningAfterAGame()
     {
         QCOMPARE(parseGamesConfig("", "/h").battlenet.keepMinutes, 0);

@@ -85,11 +85,19 @@ public:
     Q_INVOKABLE void frameShown();
     // Gives freed memory back to the system, after the window was destroyed.
     Q_INVOKABLE void trimMemory();
+    // `omalaunch --couch` was given: the first window opens in couch mode.
+    void setCouchRequested(bool on) { m_couchRequested = on; }
+    // Whether the first window opens in couch mode: asked for, or the setting.
+    Q_INVOKABLE bool couchAtStart() const { return m_couchRequested || m_couchDefault; }
+    // Whether a window opened with a controller opens in couch mode.
+    Q_INVOKABLE bool couchForController() const { return m_couchController; }
 
 public slots:
     // Called over D-Bus by a second copy of the app, which then exits, so
     // there is only ever one that supervises Battle.net.
     void Show();
+    // The same, saying how it was asked for: "keyboard", "controller" or "couch".
+    void ShowFrom(const QString &source);
 
 signals:
     void statusChanged();
@@ -108,7 +116,7 @@ signals:
     void sessionEnded(bool ok);
     // Battle.net, kept running after a game, was stopped: nothing is left to wait for.
     void keepEnded();
-    void showRequested();
+    void showRequested(const QString &source);
 
 private:
     void setStatus(const QString &text);
@@ -152,5 +160,8 @@ private:
     bool m_onlineCovers = true;
     Heroic::Install m_heroic;
     bool m_heroicEnabled = true;
+    bool m_couchRequested = false;
+    bool m_couchDefault = false;
+    bool m_couchController = true;
     LaunchWatch m_watch;
 };

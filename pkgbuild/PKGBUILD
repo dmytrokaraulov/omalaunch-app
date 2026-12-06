@@ -1,6 +1,6 @@
 pkgname=omalaunch
 pkgver=0.1.0
-pkgrel=14
+pkgrel=15
 pkgdesc='One grid for the games installed in Steam, Heroic and Battle.net'
 arch=('x86_64' 'aarch64')
 license=('MIT')

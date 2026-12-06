@@ -7,7 +7,7 @@ QtObject {
     id: app
 
     property var window: null
-    property bool couch: false
+    property bool couch: backend.couchAtStart()
 
     function open() {
         if (window) {
@@ -49,7 +49,13 @@ QtObject {
         function onKeepEnded() { if (!app.window && !backend.supervising()) Qt.quit() }
         function onHandedOver() { if (!backend.supervising()) Qt.quit() }
         // A second copy of the app asked for the window.
-        function onShowRequested() { app.open() }
+        // A copy started with --couch, or the controller's hotkey, may also ask for couch mode.
+        function onShowRequested(source) {
+            if (source === "couch" || (source === "controller" && backend.couchForController()))
+                app.couch = true
+            app.open()
+            if (app.window) app.window.couch = app.couch
+        }
     }
 
     Component.onCompleted: open()

@@ -144,13 +144,20 @@ int main(int argc, char *argv[]) {
 
     quitOnSignals(app);
 
+    // `--couch` opens in couch mode (full screen, large), for a menu entry or key binding.
+    bool couchRequested = false;
+    for (int i = 1; i < argc; ++i)
+        if (QByteArray(argv[i]) == "--couch")
+            couchRequested = true;
+
     // Only one copy may run: it supervises Battle.net, and a second one
     // would fight it over the same games. A second start asks the first to
     // show its window instead, then exits.
     auto bus = QDBusConnection::sessionBus();
     if (bus.isConnected() && !bus.registerService("org.omalaunch.Games")) {
         const auto reply = bus.call(QDBusMessage::createMethodCall("org.omalaunch.Games", "/Games",
-                                                                    "org.omalaunch.Games", "Show"),
+                                                                    "org.omalaunch.Games", "ShowFrom")
+                                        << (couchRequested ? QStringLiteral("couch") : QString()),
                                     QDBus::Block, 2000);
         qCInfo(lcApp) << "already running; asked it to show its window:"
                       << (reply.type() == QDBusMessage::ReplyMessage ? "ok" : "no answer, starting anyway");
@@ -180,6 +187,7 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    backend.setCouchRequested(couchRequested);
     if (bus.isConnected())
         bus.registerObject("/Games", &backend, QDBusConnection::ExportAllSlots);
 

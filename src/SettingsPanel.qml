@@ -3,34 +3,24 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// The settings, in a window of their own. Every change is written to
-// games.toml at once (only that line), so there is nothing to save.
-ApplicationWindow {
+// The settings, over the games window like the setup panel, so they look and
+// work the same in couch mode. Every change is written to games.toml at once
+// (only that line), so there is nothing to save. Esc closes it.
+FocusScope {
     id: win
 
+    signal closeRequested()
     // Asks the games window to show the setup panel.
     signal setupRequested()
 
-    // A fixed size, like the games window, so Hyprland floats it centered with
-    // no window rule. The height follows the content.
-    readonly property int fixedWidth: 600
-    readonly property int fixedHeight: content.implicitHeight + 48
-    width: fixedWidth
-    height: fixedHeight
-    minimumWidth: fixedWidth
-    maximumWidth: fixedWidth
-    minimumHeight: fixedHeight
-    maximumHeight: fixedHeight
-    visible: true
-    title: qsTr("Games settings")
-    color: theme.background
-    font.family: "monospace"
+    // The first control has the keys when the panel opens.
+    function open() { keepRow.forceActiveFocus(); flick.contentY = 0 }
 
-    Material.theme: theme.dark ? Material.Dark : Material.Light
-    Material.accent: theme.accent
-    Material.background: theme.background
-    Material.foreground: theme.foreground
-    Material.roundedScale: theme.radius
+    Rectangle { anchors.fill: parent; color: theme.background }
+    MouseArea { anchors.fill: parent }
+    Keys.onEscapePressed: win.closeRequested()
+    // Typing belongs to the search line, which is behind this.
+    Keys.onPressed: (event) => event.accepted = true
 
     // What is in games.toml now; refreshed after every change.
     property var values: backend.settings()
@@ -91,18 +81,41 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 text: row.text
+                elide: Text.ElideRight
             }
         }
         TapHandler { onTapped: { row.forceActiveFocus(); row.chosen(!row.on) } }
     }
 
+    // The content scrolls when the window is too short for it, following the focus.
+    Flickable {
+        id: flick
+        anchors.fill: parent
+        clip: true
+        contentWidth: width
+        contentHeight: content.implicitHeight + 48
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+
+        function reveal() {
+            const item = win.Window.window ? win.Window.window.activeFocusItem : null
+            if (!item || !win.visible || !win.activeFocus) return
+            const p = item.mapToItem(content, 0, 0)
+            const top = content.y + p.y - 12
+            const bottom = top + item.height + 24
+            if (top < contentY) contentY = Math.max(0, top)
+            else if (bottom > contentY + height) contentY = bottom - height
+        }
+        Connections {
+            target: win.Window.window
+            function onActiveFocusItemChanged() { flick.reveal() }
+        }
+
     ColumnLayout {
         id: content
-        // Escape closes the window from whichever control has the keys: it is not a
-        // shortcut, which would clash with the games window's own Escape.
-        focus: true
-        Keys.onEscapePressed: win.close()
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 24 }
+        x: Math.round((flick.width - width) / 2)
+        y: 24
+        width: Math.min(flick.width - 48, 600)
         spacing: 10
 
         Label { text: qsTr("Settings"); font.pixelSize: 18; font.bold: true }
@@ -203,8 +216,8 @@ ApplicationWindow {
         SwitchRow {
             id: heroicRow
             objectName: "heroicRow"
-            KeyNavigation.tab: setupButton
-            KeyNavigation.down: setupButton
+            KeyNavigation.tab: couchRow
+            KeyNavigation.down: couchRow
             KeyNavigation.backtab: coversRow
             KeyNavigation.up: coversRow
             text: qsTr("Show games installed in Heroic")
@@ -216,6 +229,38 @@ ApplicationWindow {
             text: qsTr("Heroic was not found on this computer")
             color: theme.subtle
             font.pixelSize: 12
+        }
+
+        // ---- Couch mode
+        Label { text: qsTr("Couch mode"); color: theme.accent; Layout.topMargin: 12 }
+        SwitchRow {
+            id: couchRow
+            objectName: "couchRow"
+            KeyNavigation.tab: couchPadRow
+            KeyNavigation.down: couchPadRow
+            KeyNavigation.backtab: heroicRow
+            KeyNavigation.up: heroicRow
+            text: qsTr("Always open in couch mode")
+            on: win.values.couchDefault
+            onChosen: (value) => backend.setSetting("couch.default", value)
+        }
+        SwitchRow {
+            id: couchPadRow
+            objectName: "couchPadRow"
+            KeyNavigation.tab: setupButton
+            KeyNavigation.down: setupButton
+            KeyNavigation.backtab: couchRow
+            KeyNavigation.up: couchRow
+            text: qsTr("Open in couch mode when opened with the controller")
+            on: win.values.couchController
+            onChosen: (value) => backend.setSetting("couch.controller", value)
+        }
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("F11 switches couch mode on or off at any time. `omalaunch --couch` opens it from a menu entry or key binding.")
+            color: theme.subtle
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
         }
 
         // ---- Footer
@@ -244,8 +289,8 @@ ApplicationWindow {
                 activeFocusOnTab: true
                 KeyNavigation.tab: closeButton
                 KeyNavigation.down: closeButton
-                KeyNavigation.backtab: heroicRow
-                KeyNavigation.up: heroicRow
+                KeyNavigation.backtab: couchPadRow
+                KeyNavigation.up: couchPadRow
                 Keys.onReturnPressed: win.setupRequested()
                 Keys.onSpacePressed: win.setupRequested()
                 Rectangle {
@@ -269,8 +314,8 @@ ApplicationWindow {
                 KeyNavigation.down: keepRow
                 KeyNavigation.backtab: setupButton
                 KeyNavigation.up: setupButton
-                Keys.onReturnPressed: win.close()
-                Keys.onSpacePressed: win.close()
+                Keys.onReturnPressed: win.closeRequested()
+                Keys.onSpacePressed: win.closeRequested()
                 Rectangle {
                     anchors.fill: parent
                     radius: theme.radius
@@ -280,12 +325,9 @@ ApplicationWindow {
                 }
                 Label { anchors.centerIn: parent; text: qsTr("Close") }
                 HoverHandler { id: closeHover }
-                TapHandler { onTapped: win.close() }
+                TapHandler { onTapped: win.closeRequested() }
             }
         }
     }
-
-    // The first control has the keys when the window opens, so Tab and the arrows
-    // work at once.
-    Component.onCompleted: keepRow.forceActiveFocus()
+    }
 }

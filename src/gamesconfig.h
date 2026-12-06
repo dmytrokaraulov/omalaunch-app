@@ -28,6 +28,10 @@ struct GamesConfig {
     bool onlineCovers = true;
     // [heroic] enabled = false leaves Heroic's Epic games out.
     bool heroic = true;
+    // [couch] default = true always opens in couch mode; controller = false
+    // opens in the normal window even when the controller asked for it.
+    bool couchDefault = false;
+    bool couchController = true;
 };
 
 GamesConfig parseGamesConfig(const QString &text, const QString &home);

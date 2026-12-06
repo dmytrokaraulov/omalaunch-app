@@ -103,8 +103,12 @@ void Backend::setFilter(const QString &text) {
 }
 
 void Backend::Show() {
-    qCInfo(lcApp) << "another start asked this window to show";
-    emit showRequested();
+    ShowFrom({});
+}
+
+void Backend::ShowFrom(const QString &source) {
+    qCInfo(lcApp) << "another start asked this window to show" << source;
+    emit showRequested(source);
 }
 
 void Backend::frameShown() {
@@ -232,6 +236,8 @@ QVariantMap Backend::settings() const {
         {"onlineCovers", m_onlineCovers},
         {"heroicEnabled", m_heroicEnabled},
         {"heroicFound", m_heroic.found()},
+        {"couchDefault", m_couchDefault},
+        {"couchController", m_couchController},
         {"configPath", m_configPath},
     };
 }
@@ -245,6 +251,14 @@ bool Backend::setSetting(const QString &key, const QVariant &value) {
     } else if (key == "heroic.enabled") {
         section = "heroic";
         name = "enabled";
+        raw = value.toBool() ? "true" : "false";
+    } else if (key == "couch.default") {
+        section = "couch";
+        name = "default";
+        raw = value.toBool() ? "true" : "false";
+    } else if (key == "couch.controller") {
+        section = "couch";
+        name = "controller";
         raw = value.toBool() ? "true" : "false";
     } else if (key == "covers.online") {
         section = "covers";
@@ -305,6 +319,8 @@ void Backend::reload() {
                    << "| online covers" << config.onlineCovers;
     findBattleNet(config.battlenet);
     m_onlineCovers = config.onlineCovers;
+    m_couchDefault = config.couchDefault;
+    m_couchController = config.couchController;
     auto configured = config.games;
     if (QFileInfo::exists(m_battlenetSettings.exe)) {
         Log::Timer timer("scan battle.net");

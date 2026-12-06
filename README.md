@@ -27,6 +27,11 @@ Type anywhere to search, arrows to pick, Enter to play.
 
 Double-click also plays a game.
 
+Couch mode starts with F11, with `omalaunch --couch` (for a menu entry or key
+binding; it also switches a running copy), or always, with "Always open in couch
+mode" in the settings. The settings are a panel inside the window, so they work
+in couch mode too.
+
 ### Moving between the areas
 
 The window is three areas in a loop: the search line on top, the games, and the
