@@ -88,6 +88,7 @@ GamesConfig parseGamesConfig(const QString &text, const QString &home) {
         } else if (section == GamepadTable) {
             if (key == "hotkey") config.gamepadHotkey = (value != "false");
             else if (key == "over_games") config.gamepadOverGames = (value == "true");
+            else if (key == "use_guide") config.gamepadGuide = (value == "true");
         } else if (section == GameTable) {
             Game &game = config.games.last();
             if (key == "id") game.id = value;

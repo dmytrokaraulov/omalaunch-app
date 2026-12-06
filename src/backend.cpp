@@ -251,6 +251,7 @@ QVariantMap Backend::settings() const {
         {"couchController", m_couchController},
         {"gamepadHotkey", m_gamepadHotkey},
         {"gamepadOverGames", m_gamepadOverGames},
+        {"gamepadGuide", m_gamepadGuide},
         {"configPath", m_configPath},
     };
 }
@@ -272,6 +273,10 @@ bool Backend::setSetting(const QString &key, const QVariant &value) {
     } else if (key == "gamepad.hotkey") {
         section = "gamepad";
         name = "hotkey";
+        raw = value.toBool() ? "true" : "false";
+    } else if (key == "gamepad.use_guide") {
+        section = "gamepad";
+        name = "use_guide";
         raw = value.toBool() ? "true" : "false";
     } else if (key == "gamepad.over_games") {
         section = "gamepad";
@@ -344,6 +349,7 @@ void Backend::reload() {
     m_couchController = config.couchController;
     m_gamepadHotkey = config.gamepadHotkey;
     m_gamepadOverGames = config.gamepadOverGames;
+    m_gamepadGuide = config.gamepadGuide;
     auto configured = config.games;
     if (QFileInfo::exists(m_battlenetSettings.exe)) {
         Log::Timer timer("scan battle.net");

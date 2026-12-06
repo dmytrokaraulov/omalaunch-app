@@ -30,25 +30,25 @@ bool gameHasFocus(const QJsonObject &window) {
 
 namespace {
 
-void guidePressed() {
+void hotkeyPressed() {
     const QString home = QDir::homePath();
     const GamesConfig config = loadGamesConfig(home + "/.config/omalaunch/games.toml", home);
     if (!config.gamepadHotkey) {
-        qCInfo(lcApp) << "Guide pressed; the hotkey is off in the settings";
+        qCInfo(lcApp) << "hotkey pressed; it is off in the settings";
         return;
     }
     if (!config.gamepadOverGames && gameHasFocus(Hyprland::activeWindow())) {
-        qCInfo(lcApp) << "Guide pressed; a game has the focus, so it is left to the game";
+        qCInfo(lcApp) << "hotkey pressed; a game has the focus, so it is left to the game";
         return;
     }
     auto bus = QDBusConnection::sessionBus();
     if (bus.isConnected() && bus.interface()->isServiceRegistered("org.omalaunch.Games")) {
-        qCInfo(lcApp) << "Guide pressed; asking the open Omalaunch to show or hide";
+        qCInfo(lcApp) << "hotkey pressed; asking the open Omalaunch to show or hide";
         bus.call(QDBusMessage::createMethodCall("org.omalaunch.Games", "/Games", "org.omalaunch.Games", "ToggleFrom")
                      << QStringLiteral("controller"),
                  QDBus::NoBlock);
     } else {
-        qCInfo(lcApp) << "Guide pressed; starting Omalaunch";
+        qCInfo(lcApp) << "hotkey pressed; starting Omalaunch";
         QProcess::startDetached(QCoreApplication::applicationFilePath(), {"--controller"});
     }
 }
@@ -69,15 +69,35 @@ int run(int argc, char *argv[]) {
         return 1;
 
     QElapsedTimer last;
-    QElapsedTimer sinceGuide;
-    sinceGuide.start();
+    QElapsedTimer sinceHotkey;
+    sinceHotkey.start();
     last.start();
-    QObject::connect(&pad, &Gamepad::buttonChanged, &app, [&](int button, bool down) {
-        // A tap or any press; the controller's own long-press to power off never reaches us.
-        if (button != SDL_GAMEPAD_BUTTON_GUIDE || !down || sinceGuide.elapsed() < 700)
+    auto settings = [] {
+        const QString home = QDir::homePath();
+        return loadGamesConfig(home + "/.config/omalaunch/games.toml", home);
+    };
+    auto fire = [&] {
+        if (sinceHotkey.elapsed() < 700)
             return;
-        sinceGuide.restart();
-        guidePressed();
+        sinceHotkey.restart();
+        hotkeyPressed();
+    };
+    // Holding Back for a second: steady with Steam running, which takes the
+    // Guide button for itself. A shorter press, like Back with Start, is left alone.
+    QTimer holdBack;
+    holdBack.setSingleShot(true);
+    holdBack.setInterval(1000);
+    QObject::connect(&holdBack, &QTimer::timeout, &app, fire);
+    QObject::connect(&pad, &Gamepad::buttonChanged, &app, [&](int button, bool down) {
+        if (button == SDL_GAMEPAD_BUTTON_GUIDE && down) {
+            if (settings().gamepadGuide)
+                fire();
+        } else if (button == SDL_GAMEPAD_BUTTON_BACK) {
+            if (down && !settings().gamepadGuide)
+                holdBack.start();
+            else
+                holdBack.stop();
+        }
     });
     // The service ends a few seconds after the last controller goes; the udev
     // rule starts it again when one connects.

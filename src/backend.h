@@ -186,6 +186,7 @@ private:
     bool m_windowActive = false;
     bool m_gamepadHotkey = true;
     bool m_gamepadOverGames = false;
+    bool m_gamepadGuide = false;
     bool m_couchDefault = false;
     bool m_couchController = true;
     LaunchWatch m_watch;

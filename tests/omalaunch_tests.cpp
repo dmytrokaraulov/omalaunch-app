@@ -363,6 +363,8 @@ private slots:
     {
         QVERIFY(parseGamesConfig("", "/h").gamepadHotkey);
         QVERIFY(!parseGamesConfig("", "/h").gamepadOverGames);
+        QVERIFY(!parseGamesConfig("", "/h").gamepadGuide);   // Steam takes Guide, so Back held is the default
+        QVERIFY(parseGamesConfig("[gamepad]\nuse_guide = true\n", "/h").gamepadGuide);
         const auto set = parseGamesConfig("[gamepad]\nhotkey = false\nover_games = true\n", "/h");
         QVERIFY(!set.gamepadHotkey);
         QVERIFY(set.gamepadOverGames);

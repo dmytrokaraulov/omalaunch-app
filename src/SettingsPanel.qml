@@ -276,21 +276,32 @@ FocusScope {
         SwitchRow {
             id: hotkeyRow
             objectName: "hotkeyRow"
-            KeyNavigation.tab: overGamesRow
-            KeyNavigation.down: overGamesRow
+            KeyNavigation.tab: guideRow
+            KeyNavigation.down: guideRow
             KeyNavigation.backtab: couchPadRow
             KeyNavigation.up: couchPadRow
-            text: qsTr("The Guide button opens and closes Omalaunch")
+            text: qsTr("Holding Back for a second opens and closes Omalaunch")
             on: win.values.gamepadHotkey
             onChosen: (value) => backend.setSetting("gamepad.hotkey", value)
+        }
+        SwitchRow {
+            id: guideRow
+            objectName: "guideRow"
+            KeyNavigation.tab: overGamesRow
+            KeyNavigation.down: overGamesRow
+            KeyNavigation.backtab: hotkeyRow
+            KeyNavigation.up: hotkeyRow
+            text: qsTr("Use a tap of the Guide button instead (Steam also uses it)")
+            on: win.values.gamepadGuide
+            onChosen: (value) => backend.setSetting("gamepad.use_guide", value)
         }
         SwitchRow {
             id: overGamesRow
             objectName: "overGamesRow"
             KeyNavigation.tab: setupButton
             KeyNavigation.down: setupButton
-            KeyNavigation.backtab: hotkeyRow
-            KeyNavigation.up: hotkeyRow
+            KeyNavigation.backtab: guideRow
+            KeyNavigation.up: guideRow
             text: qsTr("Also while a game is in front")
             on: win.values.gamepadOverGames
             onChosen: (value) => backend.setSetting("gamepad.over_games", value)
