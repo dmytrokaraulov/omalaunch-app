@@ -4,7 +4,10 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
+#include <QStandardPaths>
 #include <QElapsedTimer>
 #include <QProcess>
 #include <QTextStream>
@@ -30,6 +33,26 @@ bool gameHasFocus(const QJsonObject &window) {
 
 namespace {
 
+// The program's own path. After an upgrade replaces the file, the system calls the
+// running one "... (deleted)"; the new file is at the path without that.
+QString selfPath() {
+    QString path = QCoreApplication::applicationFilePath();
+    if (path.endsWith(" (deleted)"))
+        path.chop(10);
+    return path;
+}
+
+// Omalaunch is started in a scope of its own, not as a child of this listener:
+// otherwise it, and every game it starts, would belong to the listener's unit and
+// be ended with it when the controller goes.
+void startOmalaunch() {
+    const QString program = selfPath();
+    const QString runner = QStandardPaths::findExecutable("systemd-run");
+    if (!runner.isEmpty() && QProcess::startDetached(runner, {"--user", "--scope", "--quiet", "--collect", program, "--controller"}))
+        return;
+    QProcess::startDetached(program, {"--controller"});
+}
+
 void hotkeyPressed() {
     const QString home = QDir::homePath();
     const GamesConfig config = loadGamesConfig(home + "/.config/omalaunch/games.toml", home);
@@ -49,7 +72,7 @@ void hotkeyPressed() {
                  QDBus::NoBlock);
     } else {
         qCInfo(lcApp) << "hotkey pressed; starting Omalaunch";
-        QProcess::startDetached(QCoreApplication::applicationFilePath(), {"--controller"});
+        startOmalaunch();
     }
 }
 
@@ -101,9 +124,18 @@ int run(int argc, char *argv[]) {
     });
     // The service ends a few seconds after the last controller goes; the udev
     // rule starts it again when one connects.
+    // An upgrade replaces the program under a listener that is still running; it
+    // ends with an error then, and its unit starts it again from the new file.
+    const QDateTime started = QFileInfo(selfPath()).lastModified();
     QTimer idle;
     idle.setInterval(1000);
     QObject::connect(&idle, &QTimer::timeout, &app, [&] {
+        const QDateTime now = QFileInfo(selfPath()).lastModified();
+        if (now.isValid() && now != started) {
+            qCInfo(lcApp) << "the program was upgraded; the hotkey service restarts";
+            QCoreApplication::exit(75);
+            return;
+        }
         if (pad.count() > 0) {
             last.restart();
         } else if (last.elapsed() > 10000) {

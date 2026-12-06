@@ -4,3 +4,8 @@ Description=Omalaunch controller hotkey (Guide button)
 [Service]
 ExecStart=/usr/bin/omalaunch --gamepad-service
 # Started by udev when a controller connects; it stops itself when none is left.
+# After an upgrade it ends with an error on purpose and is started again.
+Restart=on-failure
+RestartSec=2
+# Never end anything else with it: Omalaunch and its games run in scopes of their own.
+KillMode=process
